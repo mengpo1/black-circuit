@@ -222,8 +222,17 @@ substitution (`bash -c "$(cat …)"`), effets de `push.default=upstream`
 (une branche qui suit `main` y pousse). Une substitution est jugée avec le
 répertoire et la branche connus au début de la commande (un `cd` ou un
 `checkout` placé avant elle dans la même commande n'est pas pris en compte
-pour elle). Faux positifs connus : un mot `git` n'importe où dans une
-commande simple (`echo Ne pas lancer git push origin main`).
+pour elle). **Hypothèses** (R09) : un refspec issu d'une substitution
+(`"$(git branch --show-current)"`) est supposé désigner la branche
+courante, et un push vers la branche par défaut calculée autrement n'est
+pas reconnu ; dans `$(...)`, une ligne qui commence par le délimiteur d'un
+heredoc et contient `)` le clôt, comme bash 5.2 ; les noms de mutations
+GraphQL ne sont cherchés que dans `gh api` ou dans une commande qui
+contient `gh … api … graphql`. Faux positifs connus : un mot `git`
+n'importe où dans une commande simple (`echo Ne pas lancer git push origin
+main`) ; un push de `HEAD` après un `cd` vers un chemin calculé
+(`cd "$(git rev-parse --show-toplevel)"`), à remplacer par le nom de la
+branche.
 **Limites** : ne s'appliquent qu'aux outils de Claude Code de ce dépôt ;
 reconnaissance par motifs, contournable (scripts, alias, variables) ; en cas
 d'erreur interne, **les deux hooks** laissent passer et l'écrivent sur la

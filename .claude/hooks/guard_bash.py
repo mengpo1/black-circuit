@@ -40,6 +40,7 @@ MAX_DEPTH = 4
 ANSI_C = {"n": "\n", "t": "\t", "r": "\r", "a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b",
           "f": "\f", "v": "\v", "\\": "\\", "'": "'", '"': '"', "?": "?"}
 _BRANCHES: dict[tuple[str, str | None], str] = {}
+_TRACKED: list[tuple[str, str | None]] = []   # directories whose branch changed in this command
 
 
 class Blocked(Exception):
@@ -161,7 +162,7 @@ class Parser:
         self.i += 1
         return c
 
-    def heredoc_body(self, delim: str, quoted: bool, strip_tabs: bool, depth: int) -> None:
+    def heredoc_body(self, delim: str, quoted: bool, strip_tabs: bool, depth: int, in_sub: bool) -> None:
         start = self.i
         while self.i < self.n:
             j = self.cmd.find("\n", self.i)
@@ -172,8 +173,8 @@ class Parser:
             if text == delim:
                 body_end = end - len(line)
                 break
-            if delim and text.startswith(delim) and text[len(delim):].lstrip(" \t").startswith(")"):
-                body_end = end - len(line)            # `EOF)` closes inside $(...)
+            if in_sub and delim and text.startswith(delim) and ")" in text[len(delim):]:
+                body_end = end - len(line)            # bash: `EOF)` closes inside $(...)
                 self.i = body_end + (len(line) - len(text)) + len(delim)
                 break
         else:
@@ -248,7 +249,7 @@ class Parser:
                 segments.append([])
                 self.i += 1
                 for delim, quoted, strip in heredocs:
-                    self.heredoc_body(delim, quoted, strip, depth)
+                    self.heredoc_body(delim, quoted, strip, depth, closing)
                 heredocs = []
                 continue
             if c in " \t\r":
@@ -310,6 +311,10 @@ class Parser:
 # ---------------------------------------------------------------- judging
 def _branch(directory: str | None, git_dir: str | None = None) -> str:
     key = (os.path.abspath(directory or "."), git_dir)
+    for path, gdir in reversed(_TRACKED):            # a checkout applies to subdirectories too
+        if gdir == git_dir and (key[0] == path or key[0].startswith(path.rstrip(os.sep) + os.sep)) \
+                and (path, gdir) in _BRANCHES:
+            return _BRANCHES[(path, gdir)]
     if key not in _BRANCHES:
         args = ["git"] + (["--git-dir", git_dir] if git_dir else []) + ["rev-parse", "--abbrev-ref", "HEAD"]
         try:
@@ -440,6 +445,7 @@ def _shell_command_string(args: list[str]) -> str | None:
 
 def _track_checkout(sub: str, args: list[str], cwd: str | None, git_dir: str | None) -> None:
     key = (os.path.abspath(cwd or "."), git_dir)
+    _TRACKED.append(key)
     for k, a in enumerate(args):
         if a in ("-b", "-B", "-c", "-C", "--create", "--force-create", "--orphan") and k + 1 < len(args):
             _BRANCHES[key] = args[k + 1]
@@ -451,7 +457,9 @@ def _track_checkout(sub: str, args: list[str], cwd: str | None, git_dir: str | N
         _BRANCHES[key] = "HEAD"
         return
     if "--" in args:
-        return                                    # restores files, branch unchanged
+        if args[args.index("--") + 1:]:
+            return                                # restores files, branch unchanged
+        args = args[:args.index("--")]
     names = [a for a in args if not a.startswith("-") or a == "-"]
     if not names:
         return
@@ -498,7 +506,7 @@ def judge(words: list[str], depth: int, cwd: str | None, git_dir: str | None = N
                 if re.search(r"refs/heads/(main|master)\b|\bbranch=(main|master)\b", joined) or \
                         ("createCommitOnBranch" in joined and re.search(r"\b(main|master)\b", joined)):
                     return "écriture sur main par l'API interdite (R12)"
-                if "/contents/" in joined and re.search(r"\b(PUT|DELETE)\b", joined) and \
+                if "/contents/" in joined and re.search(r"(PUT|DELETE)\b", joined) and \
                         not re.search(r"\bbranch=", joined):
                     return "écriture par l'API sans branche explicite (branche par défaut : main) interdite (R12)"
             return None
@@ -571,6 +579,8 @@ def evaluate(segments: list[list[str]], depth: int, cwd: str | None) -> str | No
 def reason(command: str, depth: int = 0, cwd: str | None = None) -> str | None:
     if depth > MAX_DEPTH:
         return "imbrication trop profonde pour être vérifiée"
+    if any(name in command for name in GRAPHQL) and re.search(r"\bgh(\.exe)?\s[^\n]*\bapi\b[^\n]*\bgraphql\b", command):
+        return "fusion ou sortie de brouillon par GraphQL interdite (R03, R12)"
     try:
         segments = Parser(command, depth, cwd).parse(depth)
     except Blocked as exc:

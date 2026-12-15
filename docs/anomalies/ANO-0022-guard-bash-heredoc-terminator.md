@@ -39,6 +39,13 @@ Mots-clés `if`, `then`, `while`… ignorés en tête ; `export GIT_DIR=` suivi.
 `checkout … -- fichiers` ne change pas la branche suivie. Tests pour chaque
 forme (`tests/test_cli_hooks.py`).
 
+Complément après vérification par A13 (A13-75 à A13-82) : la règle `EOF)`
+ne s'applique qu'à l'intérieur de `$(...)` et couvre toute ligne qui
+commence par le délimiteur et contient `)` ; une mutation GraphQL passée
+par heredoc ou substitution à `gh api graphql` est refusée ;
+`git checkout main --` sans chemin change la branche suivie ; la branche
+suivie vaut aussi pour les sous-répertoires ; `-XPUT` accolé reconnu.
+
 ## Vérification
 
 À vérifier indépendamment par A13 (voir le rapport de relecture).

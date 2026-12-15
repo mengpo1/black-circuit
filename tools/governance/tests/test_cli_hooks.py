@@ -268,7 +268,12 @@ class HookTests(RepoCase):
                  (f"if cd {other}; then git push origin HEAD; fi", 2),
                  (f"git checkout -q main && git push -u origin \"$(git branch --show-current)\"", 2),
                  ("git push -u origin \"$(git branch --show-current)\"", 0),
-                 ("git checkout main -- README.md && git push -u origin HEAD", 0))
+                 ("git checkout main -- README.md && git push -u origin HEAD", 0),
+                 ("git checkout -q main -- && git push -q origin HEAD", 2),
+                 ("git checkout -q main && cd tools && git push -q origin HEAD", 2),
+                 ("cd tools && git push -u origin HEAD", 0),
+                 ("git switch -q - && git push -q origin HEAD", 2),
+                 ("git checkout - && git push origin HEAD", 2))
         for command, expected in cases:
             with self.subTest(command):
                 payload = {"tool_name": "Bash", "cwd": str(self.root), "tool_input": {"command": command}}
@@ -300,6 +305,26 @@ class HookTests(RepoCase):
                         'git commit -m "$(cat <<\'EOF\'\nfix(hook): refuser markPullRequestReadyForReview\nEOF\n)"',
                         'gh api -X PUT repos/o/r/contents/README.md -f branch=lot-00a-x -f message=m',
                         'cat <<EOF\nEOFX)\nEOF\ngit status',
+                        ):
+            with self.subTest(command):
+                self.assertEqual(0, self.bash(command))
+
+    def test_bash_guard_heredoc_terminator_and_graphql(self):
+        # A13-75 à A13-82 : « EOF) » seulement dans $(...), <<- avec tabulations,
+        # mutation GraphQL passée par heredoc, -XPUT accolé.
+        for command in (
+                        "cat > /tmp/notes.txt <<'EOF'\nEOF)\nc'est noté\nEOF\ngit push -q origin HEAD:main",
+                        'gh api graphql -f query="$(cat <<\'EOF\'\nmutation { mergePullRequest(input: {pullRequestId: \\"x\\"}) { clientMutationId } }\nEOF\n)"',
+                        'gh api graphql --input - <<\'EOF\'\n{"query": "mutation { markPullRequestReadyForReview(input: {}) { x } }"}\nEOF',
+                        'git commit --allow-empty -q -m "$(cat <<\'EOF\'\nl\'analyse\nEOF -)" && git push -q origin HEAD:main',
+                        'gh api -XPUT repos/o/r/contents/README.md -f message=m -f content=eA==',
+                        'git commit -m "$(cat <<-\'EOF\'\n\tx\'y\n\t\tEOF)" && git push origin main',
+                        ):
+            with self.subTest(command):
+                self.assertEqual(2, self.bash(command))
+        for command in (
+                        'gh pr create --draft --body "$(cat <<\'EOF\'\nRefuse mergePullRequest et git push origin main\nEOF\n)"',
+                        'git commit -m "$(cat <<\'EOF\'\nfix\nEOF)" && git push -u origin lot-00a-x',
                         ):
             with self.subTest(command):
                 self.assertEqual(0, self.bash(command))

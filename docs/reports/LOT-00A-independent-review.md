@@ -231,6 +231,31 @@ commandes courantes.
 | A13-73 | Observation | `gh api …/pulls/$PR/merge`, `contents` sans `branch` | ANO-0022 |
 | A13-74 | Observation | Faux positifs : nom GraphQL mentionné, `checkout main -- fichier` | ANO-0022 |
 
+### Vérification d'ANO-0022
+
+Huitième passage d'A13 (Opus, effort max, lecture seule) sur `e1bbbbd`,
+27 essais comparés à bash 5.2 et à la version précédente du hook, pushes
+réels vers un dépôt nu jetable. 218 tests OK ; `check.py --base
+origin/main` : 0 erreur. **Aucun bloquant ni majeur** ; aucun faux positif
+sur les commandes courantes.
+
+| ID | Verdict ou niveau | Constat | Suite |
+|---|---|---|---|
+| A13-68, A13-69, A13-70, A13-73, A13-74 | Corrigé | Résidus ci-dessous | — |
+| A13-75 | Mineur (régression) | Règle `EOF)` appliquée hors de `$(...)` | limitée aux substitutions ; testé |
+| A13-76 | Mineur (régression) | Mutation GraphQL passée par heredoc à `gh api graphql` | refusée ; testé |
+| A13-77 | Mineur (régression) | `git checkout main --` sans chemin | branche suivie ; testé |
+| A13-78 | Mineur | Branche suivie non appliquée aux sous-répertoires | appliquée ; testé |
+| A13-79 | Mineur | Tests manquants (`switch -`, `<<-` avec `EOF)`, `EOF)` hors substitution) | ajoutés |
+| A13-80 | Observation | `EOF -)` clôt le heredoc pour bash | règle élargie à toute ligne qui commence par le délimiteur et contient `)` ; testé |
+| A13-81 | Observation | Hypothèses non documentées (refspec calculé, `EOF)`, GraphQL) | documentées (section Hooks de governance-checks.md) |
+| A13-82 | Observation | `-XPUT` accolé | reconnu ; testé |
+| A13-83 | Observation | Faux positif : `cd "$(git rev-parse --show-toplevel)"` puis push de `HEAD` | limite documentée |
+
+Ces derniers compléments (commit suivant `e1bbbbd`) n'ont pas été revérifiés
+par A13 : aucun ne touche un constat bloquant ou majeur ; les tests ajoutés
+reproduisent chaque forme signalée.
+
 ## Synthèse
 
 À compléter.
