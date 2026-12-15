@@ -1,0 +1,7 @@
+# Fins de ligne normalisées : les empreintes du verrou des décisions et la
+# reproductibilité des contrôles en dépendent (Windows compris).
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ogg binary
+*.wav binary

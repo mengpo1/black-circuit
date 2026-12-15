@@ -1,0 +1,10 @@
+# Le harnais, la CI, les agents et les décisions appartiennent au propriétaire.
+# Effectif seulement si la protection de main exige la revue des propriétaires
+# de code (ARB-0003).
+*                       @mengpo1
+/tools/governance/      @mengpo1
+/.github/               @mengpo1
+/.claude/               @mengpo1
+/docs/mandates/         @mengpo1
+/docs/decisions/        @mengpo1
+/docs/governance/       @mengpo1

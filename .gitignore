@@ -1,0 +1,20 @@
+# Secrets (R11)
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Claude Code (réglages locaux)
+.claude/settings.local.json
+
+# Systèmes
+.DS_Store
+Thumbs.db

@@ -1,0 +1,108 @@
+"""Command line behaviour, reproducibility, and the Claude Code hooks."""
+
+import json
+import subprocess
+import sys
+
+from tests.helpers import RepoCase
+from tests.test_checks import ACCEPTED, MANDATE, record
+
+
+class CliTests(RepoCase):
+    def cli(self, *args: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(self.root / "tools/governance/check.py"),
+                               "--root", str(self.root), "--branch", "lot-00a-production-harness", *args],
+                              capture_output=True, text=True)
+
+    def test_exit_code_zero_when_clean(self):
+        self.assertEqual(0, self.cli().returncode)
+
+    def test_exit_code_one_on_error(self):
+        self.remove("CONTRIBUTING.md")
+        result = self.cli()
+        self.assertEqual(1, result.returncode)
+        self.assertIn("DOC001", result.stdout)
+
+    def test_exit_code_two_on_unknown_check(self):
+        self.assertEqual(2, self.cli("check", "--only", "inexistant").returncode)
+
+    def test_json_output_is_reproducible(self):
+        self.remove("CONTRIBUTING.md")
+        first, second = self.cli("--json"), self.cli("--json")
+        self.assertEqual(first.stdout, second.stdout)
+        payload = json.loads(first.stdout)
+        self.assertGreater(payload["errors"], 0)
+        self.assertEqual(sorted(payload["findings"], key=lambda f: (f["code"], f["path"], f["message"])),
+                         payload["findings"])
+
+    def test_lock_adds_new_decisions(self):
+        self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "acceptee", ACCEPTED))
+        self.assertEqual(0, self.cli("lock").returncode)
+        self.assertIn("ADR-0009", json.loads(self.read("tools/governance/accepted.lock.json"))["entries"])
+
+    def test_lock_refuses_to_rewrite_without_authorization(self):
+        before = self.read("tools/governance/accepted.lock.json")
+        self.replace(MANDATE, "FIN DU MANDAT", "FIN")
+        self.assertEqual(1, self.cli("lock").returncode)
+        self.assertEqual(json.loads(before)["entries"]["LOT-00A"],
+                         json.loads(self.read("tools/governance/accepted.lock.json"))["entries"]["LOT-00A"])
+
+    def test_lock_refuses_unaccepted_authorization(self):
+        self.write("docs/governance/arbitrages/ARB-0009-x.md", record("ARB-0009", "proposition", "authorizes: [LOT-00A]\n"))
+        self.replace(MANDATE, "FIN DU MANDAT", "FIN")
+        self.assertEqual(2, self.cli("lock", "--authorize", "ARB-0009").returncode)
+
+    def test_lock_accepts_owner_authorization(self):
+        self.write("docs/governance/arbitrages/ARB-0009-x.md",
+                   record("ARB-0009", "acceptee", ACCEPTED + "decision: \"oui\"\nauthorizes: [LOT-00A]\n"))
+        self.replace(MANDATE, "FIN DU MANDAT", "FIN")
+        self.assertEqual(0, self.cli("lock", "--authorize", "ARB-0009").returncode)
+        self.assertEqual(0, self.cli("check", "--only", "lock").returncode)
+
+
+class HookTests(RepoCase):
+    def hook(self, name: str, payload: dict) -> int:
+        return subprocess.run([sys.executable, str(self.root / ".claude/hooks" / name)],
+                              input=json.dumps(payload), capture_output=True, text=True).returncode
+
+    def bash(self, command: str) -> int:
+        return self.hook("guard_bash.py", {"tool_name": "Bash", "tool_input": {"command": command}})
+
+    def edit(self, rel: str, old: str, new: str) -> int:
+        return self.hook("guard_protected_records.py", {
+            "tool_name": "Edit", "cwd": str(self.root),
+            "tool_input": {"file_path": rel, "old_string": old, "new_string": new}})
+
+    def test_bash_guard_blocks(self):
+        for command in ("git push origin main", "git push -u origin HEAD:main", "git push --force origin lot-00a-x",
+                        "git push origin +lot-00a-x", "gh pr merge 3 --squash",
+                        "gh api -X PUT repos/o/r/pulls/3/merge", "git commit --no-verify -m x"):
+            with self.subTest(command):
+                self.assertEqual(2, self.bash(command))
+
+    def test_bash_guard_allows(self):
+        for command in ("git push -u origin lot-00a-production-harness", "git status",
+                        "python3 tools/governance/check.py", "git log main..HEAD"):
+            with self.subTest(command):
+                self.assertEqual(0, self.bash(command))
+
+    def test_record_guard_blocks_frozen_change(self):
+        self.assertEqual(2, self.edit(MANDATE, "FIN DU MANDAT", "FIN"))
+
+    def test_record_guard_allows_lifecycle_change(self):
+        self.assertEqual(0, self.edit(MANDATE, "status: implementee", "status: verifiee"))
+
+    def test_record_guard_blocks_lock_file(self):
+        self.assertEqual(2, self.edit("tools/governance/accepted.lock.json", "{", "{ "))
+
+    def test_record_guard_allows_proposals(self):
+        self.assertEqual(0, self.edit("docs/decisions/ADR-0001-registry-format.md", "Option 2.", "Option 2 !"))
+
+    def test_record_guard_blocks_full_rewrite(self):
+        self.assertEqual(2, self.hook("guard_protected_records.py", {
+            "tool_name": "Write", "cwd": str(self.root),
+            "tool_input": {"file_path": MANDATE, "content": "---\nid: LOT-00A\nstatus: proposition\n---\n"}}))
+
+    def test_record_guard_fails_open_on_garbage(self):
+        self.assertEqual(0, subprocess.run([sys.executable, str(self.root / ".claude/hooks/guard_protected_records.py")],
+                                           input="pas du json", capture_output=True, text=True).returncode)
