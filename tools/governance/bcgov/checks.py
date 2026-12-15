@@ -829,7 +829,12 @@ def check_configs(ctx: Context) -> list[Finding]:
             out.append(Finding("CFG007", wf["main_workflow"], f"le workflow principal doit exécuter '{needle}'"))
     if ctx.base and not base_error(ctx, "configs"):
         changed = ctx.git.changed_files(ctx.base) or []
-        harness = [r for r in changed if _match(r, ctx.policy["harness_paths"])]
+        paths = list(ctx.policy["harness_paths"])
+        try:  # la politique de la base compte aussi : un commit ne s'exclut pas lui-même (A13-99)
+            paths += json.loads(ctx.git.show(ctx.base, POLICY_PATH) or "{}").get("harness_paths", [])
+        except (json.JSONDecodeError, AttributeError):
+            pass
+        harness = [r for r in changed if _match(r, paths)]
         for rel in harness:
             out.append(Finding("HAR001", rel, "fichier du harnais modifié : à signaler dans la PR et le rapport (RSK-0002)", WARNING))
     return out

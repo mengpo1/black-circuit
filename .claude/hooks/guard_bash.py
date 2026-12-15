@@ -33,6 +33,31 @@ VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--confi
                  "--super-prefix", "--attr-source", "--list-cmds"}
 PROTECTED = {"main", "master"}
 GRAPHQL = ("mergePullRequest", "enablePullRequestAutoMerge", "markPullRequestReadyForReview")
+PROTECTION_MUTATIONS = ("RepositoryRuleset", "BranchProtectionRule")   # create/update/delete...
+GH_API_VALUE_OPTIONS = {"-X", "--method", "-f", "-F", "--field", "--raw-field", "-H", "--header",
+                        "--input", "-q", "--jq", "-t", "--template", "--hostname", "--cache", "-p", "--preview"}
+
+
+def _gh_api_request(rest: list[str]) -> tuple[str, str]:
+    """(endpoint, method) of `gh api ...` words after `api`."""
+    endpoint, method, has_body, k = "", "", False, 0
+    while k < len(rest):
+        w = rest[k]
+        name = w.split("=", 1)[0]
+        if name in ("-X", "--method"):
+            method = (w.split("=", 1)[1] if "=" in w else (rest[k + 1] if k + 1 < len(rest) else "")).upper()
+        elif w.startswith("-X") and len(w) > 2:
+            method = w[2:].upper()
+        if name in ("-f", "-F", "--field", "--raw-field", "--input") or \
+                (w.startswith(("-f", "-F")) and len(w) > 2):
+            has_body = True
+        if name in GH_API_VALUE_OPTIONS and "=" not in w:
+            k += 2
+            continue
+        if not w.startswith("-") and not endpoint:
+            endpoint = w
+        k += 1
+    return endpoint, method or ("POST" if has_body else "GET")
 FORBIDDEN_PUSH = ("--all", "--mirror", "--delete", "--prune", "--no-verify", "--force",
                   "--force-with-lease", "--force-if-includes")
 NO_VERIFY_SUBCOMMANDS = ("commit", "merge", "push", "rebase", "cherry-pick", "am")
@@ -506,9 +531,10 @@ def judge(words: list[str], depth: int, cwd: str | None, git_dir: str | None = N
                 if re.search(r"refs/heads/(main|master)\b|\bbranch=(main|master)\b", joined) or \
                         ("createCommitOnBranch" in joined and re.search(r"\b(main|master)\b", joined)):
                     return "écriture sur main par l'API interdite (R12)"
-                if re.search(r"/rulesets\b|/branches/[^/\s]+/protection\b", joined) and \
-                        (re.search(r"(POST|PUT|PATCH|DELETE)\b", joined) or
-                         re.search(r"(^|\s)(-f|-F|--field|--raw-field|--input)\b", joined)):
+                endpoint, method = _gh_api_request(rest[1:])
+                if (re.search(r"/rulesets\b|/branches/[^/\s]+/protection\b", endpoint) and method != "GET") or \
+                        (endpoint == "graphql" and any(m in joined for m in PROTECTION_MUTATIONS)
+                         and "mutation" in joined):
                     return "modification des protections de branche réservée au propriétaire (ARB-0003)"
                 if "/contents/" in joined and re.search(r"(PUT|DELETE)\b", joined) and \
                         not re.search(r"\bbranch=", joined):
@@ -585,6 +611,9 @@ def reason(command: str, depth: int = 0, cwd: str | None = None) -> str | None:
         return "imbrication trop profonde pour être vérifiée"
     if any(name in command for name in GRAPHQL) and re.search(r"\bgh(\.exe)?\s[^\n]*\bapi\b[^\n]*\bgraphql\b", command):
         return "fusion ou sortie de brouillon par GraphQL interdite (R03, R12)"
+    if "mutation" in command and any(m in command for m in PROTECTION_MUTATIONS) and \
+            re.search(r"\bgh(\.exe)?\s[^\n]*\bapi\b[^\n]*\bgraphql\b", command):
+        return "modification des protections de branche réservée au propriétaire (ARB-0003)"
     try:
         segments = Parser(command, depth, cwd).parse(depth)
     except Blocked as exc:

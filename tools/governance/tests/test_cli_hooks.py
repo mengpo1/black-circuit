@@ -347,15 +347,29 @@ class HookTests(RepoCase):
                 self.assertEqual(0, self.bash(command))
 
     def test_bash_guard_protects_branch_rules(self):
-        # A13-85 : l'identité partagée a les droits d'administration.
-        for command in ("gh api -X POST repos/o/r/rulesets --input r.json",
-                        "gh api -X DELETE repos/o/r/rulesets/42",
-                        "gh api --method PUT repos/o/r/rulesets/42 -f enforcement=disabled",
-                        "gh api -X DELETE repos/o/r/branches/main/protection"):
+        # A13-85, A13-97 : l'identité partagée a les droits d'administration.
+        for command in (
+                        'gh api -X delete repos/o/r/rulesets/42',
+                        'gh api -X POST repos/o/r/rulesets --input r.json',
+                        'gh api --method=DELETE repos/o/r/rulesets/42',
+                        'gh api --method PUT repos/o/r/rulesets/42 -f enforcement=disabled',
+                        'gh api -X DELETE repos/o/r/branches/main/protection',
+                        'gh api repos/o/r/rulesets -f name=x',
+                        'gh api -XPATCH repos/o/r/rulesets/4',
+                        'gh api graphql -f query=\'mutation { deleteRepositoryRuleset(input:{repositoryRulesetId:"x"}) { clientMutationId } }\'',
+                        "gh api graphql -f query='mutation { updateRepositoryRuleset(input:{enforcement: DISABLED}) { x } }'",
+                        'gh api graphql --input - <<\'EOF\'\n{"query":"mutation { deleteBranchProtectionRule(input:{}) { x } }"}\nEOF',
+                        ):
             with self.subTest(command):
                 self.assertEqual(2, self.bash(command))
-        for command in ("gh api repos/o/r/rulesets", "gh api repos/o/r/rules/branches/main",
-                        "gh api repos/o/r/branches/main/protection"):
+        for command in (
+                        'gh api repos/o/r/rulesets',
+                        'gh api -X GET repos/o/r/rulesets -f includes_parents=false',
+                        'gh api --paginate -X GET repos/o/r/rulesets -F per_page=100',
+                        "gh api repos/o/r/issues/1/comments -f body='Vérifier : gh api repos/o/r/rulesets'",
+                        'gh api repos/o/r/branches/main/protection',
+                        'gh api graphql -f query=\'query { repository(owner:"o",name:"r") { rulesets(first:5) { nodes { name } } } }\'',
+                        ):
             with self.subTest(command):
                 self.assertEqual(0, self.bash(command))
 

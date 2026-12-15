@@ -13,17 +13,17 @@ les lignes vides et les commentaires (script reproductible ci-dessous).
 
 | Partie | Fichiers | Fin de LOT-00A (`2088267`) | LOT-00A-R1 | dont code |
 |---|---|---:|---:|---:|
-| Production du harnais | `check.py`, `bcgov/*.py` | 1 420 | 1 438 | 1 232 |
+| Production du harnais | `check.py`, `bcgov/*.py` | 1 420 | 1 464 | 1 254 |
 | Contrôle croisé YAML (CI seulement) | `yaml_crosscheck.py` | 135 | 135 | 111 |
-| Hook `guard_bash` | `.claude/hooks/guard_bash.py` | 605 | 605 | 540 |
+| Hook `guard_bash` | `.claude/hooks/guard_bash.py` | 605 | 638 | 571 |
 | Hook `guard_protected_records` | `.claude/hooks/…` | 90 | 90 | 79 |
-| **Sous-total code exécuté** | | **2 250** | **2 268** | **1 962** |
-| Tests | `tools/governance/tests/*.py` | 1 633 | 1 798 | 1 458 |
-| Workflow CI (YAML) | `governance.yml` | 147 | 178 | — |
-| Politique (JSON) | `policy.json` | 194 | 196 | — |
+| **Sous-total code exécuté** | | **2 250** | **2 327** | **2 015** |
+| Tests | `tools/governance/tests/*.py` | 1 633 | 1 871 | 1 520 |
+| Workflow CI (YAML) | `governance.yml` | 147 | 181 | — |
+| Politique (JSON) | `policy.json` | 194 | 198 | — |
 
-Nombre de tests : 219 à la fin de LOT-00A, 238 après LOT-00A-R1 (+19 pour
-R3 et R4).
+Nombre de tests : 219 à la fin de LOT-00A, 245 après LOT-00A-R1 (+26 pour
+R3, R4 et les constats de relecture).
 
 ### Répartition de `bcgov/checks.py`, par famille de contrôles
 
@@ -39,7 +39,7 @@ R3 et R4).
 | INS instructions | 63 | | | |
 | RPT rapports | 51 | | | |
 
-Le hook `guard_bash` à lui seul (605 lignes) pèse autant que les six
+Le hook `guard_bash` à lui seul (605 lignes à la fin de LOT-00A) pèse autant que les six
 familles les plus lourdes réunies (CFG, LCK, STA, SCO, SEC, AGT :
 611 lignes). C'est aussi lui qui a
 concentré la plupart des constats de relecture (ANO-0019 à ANO-0022) : il

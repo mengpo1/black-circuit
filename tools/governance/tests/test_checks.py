@@ -716,6 +716,15 @@ class PostMergeAuditTests(RepoCase):
         before = self.push_on_main(change)
         self.assertIn("SCO002", self.audit_codes(before, ["scope"]))
 
+    def test_policy_cannot_exclude_itself_from_har001(self):
+        def change():
+            pol = json.loads(self.read("tools/governance/policy.json"))
+            pol["harness_paths"] = []
+            self.write("tools/governance/policy.json", json.dumps(pol, ensure_ascii=False, indent=2))
+        before = self.push_on_main(change)
+        found = {(f.code, f.path) for f in self.run_checks(["configs"], base=before, branch="main", audit=True)}
+        self.assertIn(("HAR001", "tools/governance/policy.json"), found)
+
     def test_unreachable_base_is_an_error(self):
         self.init_git()
         self.git("checkout", "-q", "main")
@@ -1177,6 +1186,12 @@ class ConfigTests(RepoCase):
 
     def test_push_runs_are_never_cancelled(self):
         text = self.read(WF).replace("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", "cancel-in-progress: true")
+        self.write(WF, text)
+        self.assertCode("CFG007", ["configs"])
+
+    def test_shared_concurrency_group_is_detected(self):
+        text = self.read(WF).replace("group: governance-${{ github.event_name }}-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || 'pr' }}",
+                                     "group: governance-${{ github.ref }}")
         self.write(WF, text)
         self.assertCode("CFG007", ["configs"])
 

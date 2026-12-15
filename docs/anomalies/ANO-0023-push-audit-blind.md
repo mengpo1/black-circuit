@@ -48,8 +48,9 @@ Le simple changement de base ne suffisait pas : toute fusion légitime aurait
   été contrôlé dans la PR. Le reste des contrôles différentiels est
   inchangé.
 - **Garde-fous** : `policy.json` exige dans le workflow, hors commentaires,
-  la lecture de `github.event.before`, l'appel avec `$GOV_AUDIT` et la
-  non-annulation des runs de push (CFG007).
+  la lecture de `github.event.before`, l'appel avec `$GOV_AUDIT`, le groupe
+  de concurrence propre à chaque push et `cancel-in-progress` limité aux PR
+  (CFG007, recherche de texte : voir ses limites).
 - **Compléments après relecture A13** (A13-84 à A13-88) : un run de push
   n'est jamais annulé ; un SHA nul est une erreur ; les fichiers toujours
   interdits de la base restent appliqués ; `--base` vide et `--audit` sans

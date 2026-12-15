@@ -310,4 +310,25 @@ réserves.**
 | A13-94 | Observation | Validation du propriétaire non traçable | section dédiée du rapport R1 ; ARB laissés au propriétaire |
 | A13-95 | Observation | Points confirmés : reproduction exacte, pas d'injection, compatibilité bash 3.2 et Git Bash | — |
 
-Les corrections ci-dessus restent à vérifier par A13 sur le commit.
+### Vérification des corrections (commit `d9dc571`)
+
+Dixième passage d'A13, avec le profil `a13-relecture-independante` (Opus,
+effort max, lecture seule), environ 20 essais. Résultats : actionlint
+1.7.12 sans diagnostic ; 243 tests OK ; 0 erreur de contrôle. Les fusions
+réelles sur `d1319e3` passent, en no-ff, en squash et en fast-forward.
+**Aucun bloquant ni majeur. Avis : favorable à la clôture, avec réserves
+mineures.**
+
+| ID | Verdict ou niveau | Constat | Suite |
+|---|---|---|---|
+| A13-84, A13-86, A13-88 à A13-94 | Corrigé | — | — |
+| A13-85, A13-87 | Partiellement corrigé | Résidus A13-97 et A13-99 | voir ci-dessous |
+| A13-96 | Mineur | CFG007 ne garde ni le groupe de concurrence ni le déclencheur | groupe exigé ; limites de CFG007 documentées |
+| A13-97 | Mineur | Hook : méthode en minuscules, mutations GraphQL, faux positifs sur les lectures paramétrées | analyse du point d'accès et de la méthode ; GraphQL ; tests |
+| A13-98 | Mineur | ARB-0003 contredit main-protection.md | ARB-0003 (en proposition) corrigé |
+| A13-99 | Mineur | HAR001 neutralisable par `harness_paths` | chemins de la base ajoutés ; test |
+| A13-100 | Mineur | Chiffres périmés | mesures refaites |
+| A13-101 | Observation | Même SHA, run annulé, marqueurs de saut, branche par défaut | ruleset sur `refs/heads/main` ; limites documentées |
+
+Ces compléments, tous mineurs, n'ont pas été revérifiés par A13 ; chaque
+forme signalée est reproduite par un test ou documentée.

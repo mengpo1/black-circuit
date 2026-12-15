@@ -51,20 +51,29 @@ toujours interdits, le verrou, les statuts et HAR001 le sont. Les fichiers
 toujours interdits sont ceux de la politique du commit **et** de celle de
 la base : une PR ou un push qui retire un motif de `always_forbidden` ne se
 l'applique pas (A13-87). Les autres règles sont lues dans le commit
-contrôlé ; un affaiblissement du harnais n'est signalé que par HAR001.
+contrôlé. Un affaiblissement du code ou de la politique du harnais est
+signalé par HAR001, et seulement par lui ; la revue du propriétaire
+tranche.
 
 `check.py` refuse un `--base` vide et un `--audit` sans `--base` (code 2).
-CFG007 ignore les lignes de commentaire du workflow. Un run de push sur
-`main` n'est jamais annulé par un run plus récent, et chacun a son propre
-groupe de concurrence (A13-84).
+Un run de push sur `main` n'est jamais annulé par un run plus récent, et
+chacun a son propre groupe de concurrence (A13-84). CFG007 exige, hors
+lignes de commentaire, la lecture de `github.event.before`, l'appel avec
+`$GOV_AUDIT`, ce groupe de concurrence et `cancel-in-progress` limité aux
+PR. CFG007 reste une recherche de texte : il ne voit ni la suppression du
+déclencheur `push`, ni une condition `if:` ajoutée à une étape. Seule la
+revue d'un changement du workflow, signalé par HAR001, couvre ces cas.
+Les chemins du harnais (`harness_paths`) sont ceux du commit et de la base.
 
 **Limites.**
-- Un push marqué `[skip ci]` ou `[no ci]` n'est pas audité.
+- Un push marqué d'un marqueur de saut (`[skip ci]`, `[ci skip]`, `[no ci]`,
+  `[skip actions]`, `[actions skip]`, `skip-checks: true`) n'est pas audité ;
+  un run de push annulé ou interrompu n'est pas rattrapé.
 - Les commits intermédiaires d'un push ne sont pas examinés un à un : un
   secret ajouté puis retiré dans le même push reste dans l'historique
   public. Seule la *push protection* de GitHub le couvre.
-- `WorkflowBaseStepTests` exécute l'étape sous bash et n'est pas lancé
-  sous Windows. Une fusion de
+- Les tests `WorkflowBaseStepTests`, qui exécutent l'étape sous bash, ne
+  sont pas lancés sous Windows. Une fusion de
 plusieurs commits est contrôlée en bloc, de `before` à HEAD. L'audit
 constate après coup : seule la protection de `main` empêche.
 

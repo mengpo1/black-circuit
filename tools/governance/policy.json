@@ -186,7 +186,8 @@
       "tools/governance/yaml_crosscheck.py",
       "BEFORE: ${{ github.event.before }}",
       "python tools/governance/check.py --base \"$GOV_BASE\" $GOV_AUDIT | tee",
-      "cancel-in-progress: ${{ github.event_name == 'pull_request' }}"
+      "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+      "group: governance-${{ github.event_name }}-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || 'pr' }}"
     ]
   },
   "harness_paths": ["tools/governance/*", ".github/*", ".claude/*", ".gitattributes"],

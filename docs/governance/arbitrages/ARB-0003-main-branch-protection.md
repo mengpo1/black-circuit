@@ -36,7 +36,9 @@ dépendent.
 Option 1 immédiatement (sans la revue obligatoire tant que l'option 2 n'est
 pas en place, sinon aucune PR d'agent ne pourrait être fusionnée), puis
 option 2 quand le rythme des lots le justifie. Ces réglages sont des actions
-manuelles du propriétaire ; aucun agent n'a ni ne doit avoir ce droit.
+manuelles du propriétaire ; aucun agent ne doit les faire. Tant que les
+identités sont partagées, l'identité des agents a techniquement les droits
+d'administration (voir `docs/governance/main-protection.md`).
 
 ## Décision du propriétaire
 En attente.

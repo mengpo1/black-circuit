@@ -13,8 +13,11 @@ la commande `gh api repos/mengpo1/black-circuit --jq .permissions` renvoie
 techniquement créer, désactiver ou supprimer un ruleset, et une liste de
 contournement vide ne l'en empêche pas. Seules l'interdiction des règles
 (R12, ARB-0003) et le hook `guard_bash` s'y opposent. Ce hook refuse
-désormais toute écriture par `gh api` sur `rulesets` ou
-`branches/*/protection`, mais il reste contournable. La garantie réelle ne
+désormais les écritures par `gh api` sur `rulesets` ou
+`branches/*/protection` (toute méthode autre que GET, explicite ou déduite
+d'un corps), ainsi que les mutations GraphQL `…RepositoryRuleset` et
+`…BranchProtectionRule`. Il reste contournable (variables, scripts,
+interface web) et ne couvre pas un changement de branche par défaut. La garantie réelle ne
 viendra que de la séparation des identités (option 2).
 
 ## Pourquoi
@@ -49,7 +52,7 @@ Dans *Settings → Rules → Rulesets → New branch ruleset* :
 | Nom | `protection-main` |
 | Enforcement status | **Active** |
 | Bypass list | **vide**, aucun contournement, administrateur compris |
-| Target branches | *Include default branch* (`main`) |
+| Target branches | *Include by pattern* : `main` (nommée explicitement : la protection ne doit pas suivre un changement de branche par défaut, A13-101) |
 | Restrict deletions | coché |
 | Block force pushes | coché |
 | Require a pull request before merging | coché ; *Required approvals* : **0** |
@@ -88,7 +91,7 @@ gh api -X POST repos/mengpo1/black-circuit/rulesets --input - <<'JSON'
   "target": "branch",
   "enforcement": "active",
   "bypass_actors": [],
-  "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
+  "conditions": {"ref_name": {"include": ["refs/heads/main"], "exclude": []}},
   "rules": [
     {"type": "deletion"},
     {"type": "non_fast_forward"},
@@ -165,8 +168,12 @@ arbitrer par le propriétaire.
   n'est pas en place.
 - L'audit après fusion (`--audit`, événement `push`) constate après coup. Il
   n'empêche rien ; c'est la protection de `main` qui empêche.
-- Un push dont le commit de tête contient `[skip ci]` ou `[no ci]` ne lance
-  aucun run, donc aucun audit. Le changement entre alors dans la base du push
+- Un push dont le commit de tête contient un marqueur de saut (`[skip ci]`,
+  `[ci skip]`, `[no ci]`, `[skip actions]`, `[actions skip]` ou le trailer
+  `skip-checks: true`) ne lance aucun run, donc aucun audit. De même, un run
+  de push annulé à la main ou interrompu par l'infrastructure n'est pas
+  rattrapé par le push suivant, qui audite depuis son propre commit
+  précédent : il faut le relancer. Le changement entre alors dans la base du push
   suivant sans avoir été audité (A13-84). Avec la protection de `main`, tout
   changement passe d'abord par une PR, dont le check `governance` est
   obligatoire : c'est elle qui couvre ce cas.

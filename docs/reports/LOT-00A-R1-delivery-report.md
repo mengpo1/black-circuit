@@ -85,7 +85,7 @@ LOT-00B devra mobiliser les profils. Au plus deux agents actifs en même temps
 | `.github/workflows/governance.yml` | étape « Base des contrôles », concurrence | R3 |
 | `tools/governance/bcgov/{core,cli,checks}.py` | mode `--audit`, BAS002, SCO008, `--base` validée, politique de la base, extinction de l'amorçage, CFG007 hors commentaires | R3, R4 |
 | `tools/governance/policy.json` | étapes requises du workflow | R3 |
-| `tools/governance/tests/test_checks.py`, `test_cli_hooks.py` | 24 tests ajoutés | R3, R4, R1 |
+| `tools/governance/tests/test_checks.py`, `test_cli_hooks.py` | 26 tests ajoutés | R3, R4, R1 |
 | `.claude/hooks/guard_bash.py` | refus des écritures sur les rulesets et la protection de branche | R1 (A13-85) |
 | `docs/governance/main-protection.md` | nouveau | R1 |
 | `docs/architecture/harness-proportionality.md` | nouveau | R2 |
@@ -129,7 +129,7 @@ Sans `--audit`, la base correcte signale SCO004 sur toute fusion légitime.
 C'est pourquoi le simple changement de base ne suffisait pas.
 
 **Suite de tests.** `python3 -m unittest discover -s tools/governance/tests -t tools/governance`
-donne 243 tests OK (219 à la fin de LOT-00A). **Contrôles.**
+donne 245 tests OK (219 à la fin de LOT-00A). **Contrôles.**
 `python3 tools/governance/check.py --base origin/main` donne 0 erreur ;
 les avertissements sont HAR001 et DEC001. Les valeurs finales sont dans
 « État final ».
@@ -141,8 +141,11 @@ Voir « État final ».
 ## 11. Rapport de relecture indépendante
 
 A13 a relu l'arbre de travail avant le commit. Avis : **favorable avec
-réserves**, avec 2 majeurs (A13-84, A13-85), 7 mineurs et 3 observations.
-Tous ont été traités avant le commit (section 12). Le détail est dans
+réserves**, avec 2 majeurs (A13-84, A13-85), 7 mineurs et 3 observations,
+tous traités dans `d9dc571`. A13 a vérifié ces corrections sur ce commit :
+les majeurs sont corrigés, il ne reste ni bloquant ni majeur, et l'avis est
+**favorable à la clôture avec réserves mineures** (A13-96 à A13-101),
+traitées dans le commit suivant (section 12). Le détail est dans
 [LOT-00A-independent-review.md](LOT-00A-independent-review.md), section
 « LOT-00A-R1 ».
 
@@ -152,6 +155,12 @@ Tous ont été traités avant le commit (section 12). Le détail est dans
 |---|---|
 | A13-84 (majeur) Runs de push annulés ; `[skip ci]` | Groupe de concurrence propre à chaque push, jamais annulé ; exigé par CFG007. `[skip ci]` documenté comme limite, couvert par la PR obligatoire. |
 | A13-85 (majeur) L'identité partagée a les droits d'administration | Affirmation corrigée et limite documentée ; `guard_bash` refuse les écritures sur `rulesets` et `branches/*/protection`. |
+| A13-96 CFG007 ne gardait pas le groupe de concurrence | Groupe exigé ; limites de CFG007 (déclencheur, `if:`) documentées ; affirmations corrigées. |
+| A13-97 Règle du hook incomplète (méthode en minuscules, GraphQL, faux positifs) | Requête `gh api` analysée (point d'accès, méthode explicite ou déduite) ; mutations GraphQL de protection refusées ; lectures paramétrées admises. |
+| A13-98 ARB-0003 contredisait main-protection.md | Phrase d'ARB-0003 (en proposition) corrigée avant enregistrement. |
+| A13-99 HAR001 neutralisable par `harness_paths` | Chemins de la base ajoutés ; test. |
+| A13-100 Chiffres périmés | Mesures refaites sur le dernier état. |
+| A13-101 Observations (même SHA, run annulé, marqueurs de saut, branche par défaut) | Ruleset ciblé sur `refs/heads/main` ; marqueurs et runs annulés documentés. |
 | A13-86 SHA nul accepté | Erreur de l'étape ; test. |
 | A13-87 Politique affaiblie par le commit audité | Fichiers toujours interdits de la base appliqués ; test. |
 | A13-88 Branchement du workflow non testé | CFG007 ignore les commentaires et exige l'appel exact et `BEFORE` ; test du `--audit` par la ligne de commande ; `--base` vide et `--audit` sans base refusés. |
@@ -178,8 +187,10 @@ Tous ont été traités avant le commit (section 12). Le détail est dans
   texte du mandat, mentions de la valeur dans la documentation. Le
   remplacer par l'identifiant GitHub demanderait un ARB qui autorise la
   modification du verrou. C'est une proposition pour le propriétaire.
-- **Volume :** +18 lignes de production et +209 lignes de tests depuis
-  `2088267` (`wc -l`). La seule extension (`--audit`) répond au défaut
+- **Volume :** depuis `2088267`, mesuré avec `wc -l` :
+  - production : +44 lignes (1 420 → 1 464) ;
+  - `guard_bash` : +33 lignes ;
+  - tests : +238 lignes. La seule extension (`--audit`) répond au défaut
   démontré en R3.
 
 ## 14. Arbitrages nécessaires
