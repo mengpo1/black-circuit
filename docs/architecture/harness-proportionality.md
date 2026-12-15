@@ -19,7 +19,7 @@ les lignes vides et les commentaires (script reproductible ci-dessous).
 | Hook `guard_protected_records` | `.claude/hooks/…` | 90 | 90 | 79 |
 | **Sous-total code exécuté** | | **2 250** | **2 340** | **2 026** |
 | Tests | `tools/governance/tests/*.py` | 1 633 | 1 903 | 1 549 |
-| Workflow CI (YAML) | `governance.yml` | 147 | 181 | — |
+| Workflow CI (YAML) | `governance.yml` | 147 | 182 | — |
 | Politique (JSON) | `policy.json` | 194 | 198 | — |
 
 Nombre de tests : 219 à la fin de LOT-00A, 246 après LOT-00A-R1 (+27 pour

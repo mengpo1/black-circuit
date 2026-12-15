@@ -220,29 +220,39 @@ a confirmé l'avis favorable. Elle a relevé une régression mineure
 
 ## État final
 
-- **Dernier commit de code et de contrôles :** `fef4cc8`. Le commit qui
-  porte cet état final ne modifie que `docs/reports/`.
-- **Tests locaux sur `fef4cc8` :** la commande
+- **Dernier commit de code et de contrôles :** `d360910`. Le commit qui
+  porte cet état final ne modifie que la documentation : rapports,
+  `governance-checks.md`, `harness-proportionality.md`.
+- **Tests locaux sur `d360910` :** la commande
   `python3 -m unittest discover -s tools/governance/tests -t tools/governance`
-  donne `Ran 245 tests … OK`.
+  donne `Ran 246 tests … OK`.
 - **Contrôles locaux :** `python3 tools/governance/check.py --base origin/main`
   donne `0 erreur(s), 40 autre(s) constat(s)`, à savoir 39 HAR001 et
   1 DEC001.
-- **CI sur `fef4cc8` :** run `49584834556`, conclusion `success`. Tous les
+- **CI sur `d360910` :** run `49607903135`, conclusion `success`. Tous les
   jobs sont verts :
   - `validation des configurations` ;
   - `contrôles`, sur ubuntu, macOS et Windows en Python 3.12, et sur
     ubuntu en Python 3.10 ;
   - `reproductibilité inter-plateformes` ;
   - `governance`.
-- **Run précédent :** `49580349303` sur `d9dc571`, `success`.
-- **Relecture A13 :** aucun bloquant ni majeur ouvert, avis favorable à la
-  clôture avec réserves mineures. Les réserves sont traitées dans
-  `fef4cc8`, sans nouvelle vérification par A13.
+- **Runs précédents :** tous en `success`.
+  - `49586345510` (`1910b31`)
+  - `49584834556` (`fef4cc8`)
+  - `49580349303` (`d9dc571`)
+- **Relecture A13 :** le dernier passage porte sur le delta
+  `1910b31` → `d360910`. Il ne relève aucun bloquant ni majeur et donne un
+  avis favorable à la clôture technique de LOT-00A. Réserves mineures :
+  - A13-109 est consigné comme limite connue ;
+  - A13-110 est corrigé par ce commit de documentation.
 - **PR :** #1, toujours en brouillon et non fusionnée.
-- **Ce qui dépend du propriétaire :**
-  - enregistrer les ARB ;
-  - appliquer les réglages de main-protection.md ;
-  - séparer les identités.
-- **Suite :** LOT-00B n'est pas commencé. Le rapport est à soumettre à
-  ChatGPT pour une nouvelle contre-expertise.
+- **Avant la fusion :**
+  - le propriétaire applique et vérifie la protection de `main` ;
+  - la CI reste verte ;
+  - le propriétaire autorise explicitement la fusion.
+- **Après une fusion autorisée :**
+  - vérifier le premier audit réel sur `main`, qui doit comparer
+    l'ancienne tête et la nouvelle ;
+  - enregistrer les huit ARB selon le flux `gouvernance-*` ;
+  - finaliser la clôture documentaire.
+- **Suite :** LOT-00B n'est pas commencé.

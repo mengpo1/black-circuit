@@ -76,6 +76,11 @@ Les chemins du harnais (`harness_paths`) sont ceux du commit et de la base.
   sont pas lancés sous Windows.
 - Deux push du même SHA (après une réécriture de `main`) partagent un groupe
   de concurrence : un run en attente peut alors être remplacé.
+- `guard_bash` : formes connues non reconnues (A13-109, A13-112), qui relèvent
+  du risque accepté de contournement des hooks :
+  - une option booléenne suivie d'une valeur (`gh api -i=t -X DELETE …`) ;
+  - une valeur d'en-tête qui ressemble à `-R` (`-H -R:x`) ;
+  - `branch=` cité dans un autre champ de `/contents/`.
 
 Une fusion de plusieurs commits est contrôlée en bloc, de `before` à HEAD.
 L'audit constate après coup : seule la protection de `main` empêche.

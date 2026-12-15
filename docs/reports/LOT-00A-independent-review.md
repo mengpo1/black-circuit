@@ -360,3 +360,27 @@ favorable à la clôture technique de LOT-00A, avec réserves mineures
 
 Les corrections d'A13-102 à A13-108 ont fait l'objet d'une dernière
 vérification ciblée (section suivante).
+
+### Vérification ciblée du delta `1910b31` → `d360910`
+
+Douzième et dernier passage d'A13 : profil `a13-relecture-independante`,
+Opus, effort max, lecture seule, 12 essais. Les requêtes envoyées par gh
+2.89.0 ont été capturées par un proxy local. Résultats : 246 tests OK et
+0 erreur de contrôle. **Aucun bloquant ni majeur. Avis : favorable à la
+clôture technique de LOT-00A, avec réserves mineures (A13-109,
+A13-110).**
+
+| ID | Verdict ou niveau | Preuve ou constat | Suite |
+|---|---|---|---|
+| A13-102, A13-104, A13-106, A13-107 | Corrigé | Formes groupées refusées, gh envoie bien `DELETE` ; 15 lectures admises ; mutants d'A13-104 tués | — |
+| A13-105 | Corrigé, avec un résidu | Chiffres conformes aux mesures ; résidu dans A13-110 | — |
+| A13-108 | Corrigé, avec des résidus | `-X put`, `-iXPUT` refusés ; résidus dans A13-109, A13-111 et A13-112 | — |
+| A13-109 | Mineur (régression du delta) | Une option booléenne suivie de `=` fausse l'analyse (`gh api -i=t -X DELETE …`) ; forme peu naturelle | consigné comme limite connue (governance-checks.md) : la direction de projet demande de ne plus étendre le harnais sans anomalie concrète, et le contournement des hooks est un risque accepté |
+| A13-110 | Mineur | État final du rapport R1 et nombre de lignes du workflow périmés | corrigés dans ce commit de documentation |
+| A13-111 | Observation | Quatre mutants du nouvel analyseur survivent (q/t/p, F, `=`, lecture de `contents`) ; le code refuse bien ces formes | reporté |
+| A13-112 | Observation, préexistant | `-H -R:x` ; `branch=` cité dans un autre champ | limite connue (contournement des hooks) |
+
+**Bilan de la relecture de LOT-00A.** Douze passages d'A13. Aucun bloquant
+ni majeur n'est ouvert. Restent des réserves mineures et des observations,
+toutes consignées comme limites. Le dernier avis est favorable à la clôture
+technique.
