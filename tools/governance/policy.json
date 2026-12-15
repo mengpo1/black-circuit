@@ -89,7 +89,7 @@
   "severities": ["bloquant", "majeur", "mineur", "observation"],
   "levels": ["faible", "moyen", "eleve"],
   "reserved_ids": {
-    "LOT-00B": "Lot suivant annoncé par le mandat LOT-00A ; non commencé, aucun enregistrement autorisé avant mandat."
+    "LOT-00B": "Lot suivant annoncé par le mandat LOT-00A : citable avant d'exister ; son mandat se dépose comme tout enregistrement, accepté par le propriétaire seul."
   },
   "report_required_sections": [
     "URL de la PR",

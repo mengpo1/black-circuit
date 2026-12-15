@@ -85,27 +85,45 @@ def check_push(args: list[str], cwd: str | None = None) -> str | None:
 OPERATORS = {";", "&&", "||", "|", "&", "(", ")", ";;", "|&", "\n"}
 
 
-def _segments(command: str) -> list[list[str]]:
-    """Quote-aware split into simple commands; redirections are dropped."""
-    lexer = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=";&|()<>")
-    lexer.whitespace_split = True
+def _dequote(tok: str) -> str:
     try:
-        tokens = list(lexer)
+        parts = shlex.split(tok)
     except ValueError:
-        tokens = command.split()
+        return tok.strip("'\"")
+    return " ".join(parts)
+
+
+def _segments(command: str) -> list[list[str]]:
+    """Quote-aware split into simple commands, line by line. Quotes are kept by
+    the lexer (posix=False) so that only an unquoted token starting with '#' is
+    a comment, and it ends its line only. Redirections are dropped."""
     segments: list[list[str]] = [[]]
-    skip_next = False
-    for tok in tokens:
-        if skip_next:
-            skip_next = False
-            continue
-        if tok in OPERATORS:
-            segments.append([])
-        elif set(tok) <= set("<>&") :
-            skip_next = tok not in ("&",)
-        else:
-            segments[-1].append(tok)
+    for line in command.split("\n"):
+        lexer = shlex.shlex(line, posix=False, punctuation_chars=";&|()<>")
+        lexer.whitespace_split = True
+        lexer.commenters = ""
+        try:
+            tokens = list(lexer)
+        except ValueError:
+            tokens = line.split()
+        skip_next = False
+        for tok in tokens:
+            if skip_next:
+                skip_next = False
+                continue
+            if tok.startswith("#"):
+                break
+            if tok in OPERATORS:
+                segments.append([])
+            elif set(tok) <= set("<>&"):
+                skip_next = tok != "&"
+            else:
+                segments[-1].append(_dequote(tok))
+        segments.append([])
     return [seg for seg in segments if seg]
+
+
+SUBSTITUTION = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
 
 
 def reason(command: str, depth: int = 0, cwd: str | None = None) -> str | None:
@@ -113,7 +131,16 @@ def reason(command: str, depth: int = 0, cwd: str | None = None) -> str | None:
     for pattern, message in RAW_RULES:
         if re.search(pattern, command):
             return message
+    if depth < 3:
+        for a, b in SUBSTITUTION.findall(command):  # also inside double quotes
+            found = reason(a or b, depth + 1, cwd)
+            if found:
+                return found
     for words in _segments(command.replace("$(", " ( ").replace("`", " ; ")):
+        if len(words) >= 2 and words[0] == "cd":
+            cwd = words[1] if words[1].startswith("/") else (f"{cwd}/{words[1]}" if cwd else words[1])
+            CURRENT_BRANCH.clear()
+            continue
         for i, word in enumerate(words):
             base = word.rsplit("/", 1)[-1]
             if depth < 3 and base in ("bash", "sh", "zsh", "dash"):
@@ -128,13 +155,17 @@ def reason(command: str, depth: int = 0, cwd: str | None = None) -> str | None:
                     return found
             if base == "git":
                 rest = words[i + 1:]
+                git_cwd = cwd
                 while rest and rest[0].startswith("-"):
                     takes_value = rest[0] in VALUE_OPTIONS and "=" not in rest[0]
+                    if rest[0] == "-C" and len(rest) > 1:
+                        git_cwd = rest[1] if rest[1].startswith("/") or not cwd else f"{cwd}/{rest[1]}"
+                        CURRENT_BRANCH.clear()
                     rest = rest[2:] if takes_value else rest[1:]
                 if rest and rest[0] in ("commit", "push", "merge") and "--no-verify" in rest:
                     return "contournement des vérifications interdit"
                 if rest and rest[0] == "push":
-                    found = check_push(rest[1:], cwd)
+                    found = check_push(rest[1:], git_cwd)
                     if found:
                         return found
                 break

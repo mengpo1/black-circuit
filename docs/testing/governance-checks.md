@@ -200,10 +200,15 @@ figé d'une décision acceptée et toute édition manuelle du verrou ;
 `.claude/hooks/guard_bash.py` refuse fusion, sortie de brouillon, push sur
 `main` (y compris `HEAD` quand la branche courante est `main`), push forcé,
 `--all`, `--mirror`, `--prune`, suppression distante, motifs `*`, push sans
-branche explicite, `--no-verify` ; il lit la commande mot à mot (guillemets,
-commentaires, redirections, `bash -c`, `eval`, sous-shells) et ne refuse
+branche explicite, `--no-verify` ; il lit la commande ligne par ligne et mot à mot
+(guillemets, commentaires limités à leur ligne, redirections, `bash -c`,
+`eval`, sous-shells, substitutions `$(...)` même entre guillemets, `HEAD`
+résolu dans le répertoire de `git -C` ou `cd`) et ne refuse
 donc pas un texte qui ne fait que mentionner `git push origin main`.
-Non couverts : `$(which git)`, `git send-pack`, alias et scripts.
+Non couverts : `$(which git)`, `git send-pack`, `gh pr --repo … merge`,
+alias et scripts ; un heredoc qui mentionne `git push origin main` est
+refusé à tort ; les règles `gh api` restent de coût quadratique sur des
+commandes de plus de 100 Ko.
 **Limites** : ne s'appliquent qu'aux outils de Claude Code de ce dépôt ;
 reconnaissance par motifs, contournable (scripts, alias, variables) ; en cas
 d'erreur interne, le hook de décisions laisse passer. Ce sont des garde-fous :

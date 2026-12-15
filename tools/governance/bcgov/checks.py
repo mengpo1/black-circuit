@@ -889,6 +889,9 @@ def run(ctx: Context, only: list[str] | None = None) -> list[Finding]:
     findings: list[Finding] = []
     for name in names:
         findings.extend(CHECKS[name](ctx))
+    def printable(text: str) -> str:  # non UTF-8 file names arrive as surrogates
+        return text.encode("utf-8", "surrogateescape").decode("utf-8", "replace")
+    findings = [Finding(f.code, printable(f.path), printable(f.message), f.severity) for f in findings]
     return sorted(set(findings), key=lambda f: (f.code, f.path, f.message))
 
 

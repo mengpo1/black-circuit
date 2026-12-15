@@ -98,7 +98,13 @@ class HookTests(RepoCase):
                         "git push origin 'refs/heads/*:refs/heads/*'", "bash -lc 'git push origin main'",
                         "gh pr -R o/r merge 3", "gh pr ready 3 --undo=false", "git push --prune origin lot-00a-x",
                         "git push origin lot-00a-x -o \"x #y\" main", "sh -c 'git push'",
-                        "eval 'git push --force origin x'"):
+                        "eval 'git push --force origin x'",
+                        "# pousser\ngit push origin main", "cd /tmp # aller\ngit push --force origin x",
+                        "# commit\ngit commit --no-verify -m x", "[ $# -eq 0 ] && git push origin main",
+                        "curl https://example.org/#x; git push origin main",
+                        "bash -c 'echo ok # c\ngit push origin main'", "out=\"$(git push origin main 2>&1)\"",
+                        "echo \"`git push origin main`\"", "/bin/bash -c 'git push origin main'",
+                        "git push --no-verify origin lot-00a-x"):
             with self.subTest(command):
                 self.assertEqual(2, self.bash(command))
 
@@ -121,6 +127,17 @@ class HookTests(RepoCase):
         self.assertEqual(0, self.hook("guard_bash.py", payload))
         self.git("checkout", "-q", "main")
         self.assertEqual(2, self.hook("guard_bash.py", payload))
+
+    def test_bash_guard_resolves_head_in_target_directory(self):
+        self.init_git()
+        other = self.root.parent / "autre"
+        import subprocess as sp
+        from tests.helpers import GIT_ENV
+        sp.run(["git", "clone", "-q", "--branch", "main", str(self.root), str(other)], check=True, env=GIT_ENV, capture_output=True)
+        for command in (f"git -C {other} push origin HEAD", f"cd {other} && git push origin HEAD"):
+            with self.subTest(command):
+                payload = {"tool_name": "Bash", "cwd": str(self.root), "tool_input": {"command": command}}
+                self.assertEqual(2, self.hook("guard_bash.py", payload))
 
     def test_bash_guard_is_linear(self):
         import time

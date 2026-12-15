@@ -897,6 +897,7 @@ class SecretTests(RepoCase):
 
     def test_each_exclusion_alone(self):
         for line in ("secret_dir = /var/lib/app/k8s2Xq9Zr7", "secret_dir = ./conf/k8s2Xq9Zr7Lm4",
+                     "secret_dir = ~/conf/k8s2Xq9Zr7Lm4",
                      "token_cls = auth2.TokenFactory3x", "token_url = https://k8s2Xq9Zr7.example.org"):
             with self.subTest(line):
                 self.write("tools/governance/x.txt", line + "\n")
@@ -911,6 +912,9 @@ class SecretTests(RepoCase):
         with open(name, "wb") as fh:
             fh.write(b"cle\n")
         self.assertCode("SEC004", ["secrets"])
+        self.commit()
+        found = self.run_checks(base="main")  # must not crash on display
+        self.assertIn("SEC004", {f.code for f in found})
 
     def test_ordinary_identifiers_are_not_secrets(self):
         for line in ("token_url = https://auth.example.org/oauth2/token", 'SecretTrackName = "VallonNoirNocturne"',

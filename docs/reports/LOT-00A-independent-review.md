@@ -137,10 +137,39 @@ Nouveaux constats :
 | A13-38 | Mineur | Nom de fichier non UTF-8 non analysé, sans signal | SEC004 |
 | A13-39 | Observation | Une proposition peut être verrouillée ; ARB-0008 mis en œuvre avant décision | LCK007 ; ARB-0008 laissé au propriétaire |
 
-## Vérification finale
+## Vérification finale (commit `fb17f1b`)
+
+Quatrième exécution d'A13 (`opus`, effort `max`, lecture seule, ciblée sur
+A13-33 à A13-39 ; 34 mutants ciblés). Tests : 208 réussis ;
+`check.py --base origin/main` : code 0, 0 erreur.
+
+**Avis rendu : aucun bloquant ouvert ; un majeur ouvert (A13-40), régression
+du hook introduite par la correction d'A13-34.**
+
+| Constat | Verdict d'A13 |
+|---|---|
+| A13-33 | Corrigé (dépôt et acceptation de LOT-00B sur `gouvernance-lot-00b` : 0 erreur, DEC001) |
+| A13-34 | Corrigé pour les cas signalés, avec régressions (A13-40 à A13-42) |
+| A13-35 | Corrigé (99 Ko : 0,05 s contre plus de 120 s) ; règles `gh api` encore quadratiques (limite) |
+| A13-36 | Corrigé (clé AWS d'exemple, base64 avec `/` et `+`, JWT détectés) ; base64 commençant par `/` et jetons de type Discord non détectés (limite) |
+| A13-37 | Partiellement corrigé (mutants survivants, A13-45) |
+| A13-38 | Partiellement corrigé : plantage avec `--base` (A13-43) |
+| A13-39 | Corrigé avec `--base` ; limite documentée sans |
+
+| ID | Niveau | Constat | Suite |
+|---|---|---|---|
+| A13-40 | Majeur | Hook : un « # » masque toute la suite de la commande | [ANO-0019](../anomalies/ANO-0019-guard-bash-comments.md) |
+| A13-41 | Mineur | Hook : substitution `$(...)` entre guillemets non inspectée | ANO-0019 |
+| A13-42 | Mineur | Hook : `HEAD` résolu dans le répertoire de la session, pas celui de la commande | ANO-0019 |
+| A13-43 | Mineur | `check.py` plante à l'affichage d'un nom de fichier non UTF-8 | chemins et messages rendus affichables ; test avec `--base` |
+| A13-44 | Observation | Faux positifs sur des chemins relatifs et noms qualifiés longs (compromis d'ANO-0018) | arbitrage du propriétaire, noté au rapport |
+| A13-45 | Mineur | 11 mutants sur 22 survivent sur le code ajouté | tests ajoutés pour `~/`, `/bin/bash`, `--no-verify` sur push, les formes d'A13-40 à A13-42 ; le reste noté au rapport |
+| A13-46 | Observation | La réservation de LOT-00B n'interdit plus rien | texte de `policy.json` aligné : identifiant citable avant d'exister |
+
+## Contre-vérification du hook
 
 À compléter par A13.
 
 ## Synthèse
 
-À compléter après la vérification finale.
+À compléter.
