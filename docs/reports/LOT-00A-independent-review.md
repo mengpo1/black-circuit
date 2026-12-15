@@ -211,6 +211,26 @@ origin/main` : 0 erreur. Aucun bloquant.
 | A13-66 | Observation | `subtree push`, `gh api` refs et contenus, `createCommitOnBranch`, `.exe` | refusés ; `send-pack` reste une limite |
 | A13-67 | Observation | Faux positifs résiduels | `>&2 #` et `  EOF` corrigés ; mot `git` hors position de commande : limite |
 
+### Vérification d'ANO-0021
+
+Septième passage d'A13 (Opus, effort max, lecture seule) sur `7f18a9a`, avec
+pushes réels vers un dépôt nu jetable. 217 tests OK ; `check.py --base
+origin/main` : 0 erreur. Aucun bloquant ; aucune régression sur les
+commandes courantes.
+
+| ID | Verdict ou niveau | Constat | Suite |
+|---|---|---|---|
+| A13-55 | Partiellement corrigé | Idiome canonique refusé ; variante `EOF)` (A13-68) | ANO-0022 |
+| A13-56 à A13-59, A13-61 à A13-65, A13-67 | Corrigé | — | — |
+| A13-60, A13-66 | Partiellement corrigé | Résidus A13-70, A13-73 | ANO-0022 |
+| A13-68 | Majeur | Terminateur `EOF)` dans `$(...)` : suite masquée, push réel sur `main` | [ANO-0022](../anomalies/ANO-0022-guard-bash-heredoc-terminator.md) |
+| A13-69 | Mineur | Refspec `"$(git branch --show-current)"` sur `main` | ANO-0022 |
+| A13-70 | Mineur | `git switch -`, `if cd`, `export GIT_DIR=` ; substitution jugée avec le répertoire initial | ANO-0022 ; le dernier point reste une limite documentée |
+| A13-71 | Observation | Script passé à un shell par heredoc ou substitution | limite documentée |
+| A13-72 | Observation | `push.default=upstream` | limite documentée |
+| A13-73 | Observation | `gh api …/pulls/$PR/merge`, `contents` sans `branch` | ANO-0022 |
+| A13-74 | Observation | Faux positifs : nom GraphQL mentionné, `checkout main -- fichier` | ANO-0022 |
+
 ## Synthèse
 
 À compléter.

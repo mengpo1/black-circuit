@@ -26,3 +26,4 @@ relecture indépendante bloquants ou majeurs y sont enregistrés. Modèle : [ANO
 | [ANO-0019](ANO-0019-guard-bash-comments.md) | Hook guard_bash.py : un « # » masquait la suite de la commande | majeur | implementee |
 | [ANO-0020](ANO-0020-guard-bash-tokenizer.md) | Hook guard_bash.py : guillemets et chaînes multilignes masquaient la suite de la commande | majeur | implementee |
 | [ANO-0021](ANO-0021-guard-bash-substitutions.md) | Hook guard_bash.py : un heredoc dans une substitution masquait la suite de la commande | majeur | implementee |
+| [ANO-0022](ANO-0022-guard-bash-heredoc-terminator.md) | Hook guard_bash.py : un terminateur « EOF) » masquait la suite de la commande | majeur | implementee |

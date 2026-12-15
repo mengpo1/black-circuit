@@ -263,7 +263,12 @@ class HookTests(RepoCase):
                  (f"{{ cd {other}; }} && git push origin HEAD", 2),
                  (f"pushd {other} >/dev/null && git push origin HEAD", 2),
                  (f"git --git-dir={other}/.git push origin HEAD", 2),
-                 (f"GIT_DIR={other}/.git git push origin HEAD", 2))
+                 (f"GIT_DIR={other}/.git git push origin HEAD", 2),
+                 (f"export GIT_DIR={other}/.git; git push origin HEAD", 2),
+                 (f"if cd {other}; then git push origin HEAD; fi", 2),
+                 (f"git checkout -q main && git push -u origin \"$(git branch --show-current)\"", 2),
+                 ("git push -u origin \"$(git branch --show-current)\"", 0),
+                 ("git checkout main -- README.md && git push -u origin HEAD", 0))
         for command, expected in cases:
             with self.subTest(command):
                 payload = {"tool_name": "Bash", "cwd": str(self.root), "tool_input": {"command": command}}
@@ -277,6 +282,27 @@ class HookTests(RepoCase):
         result = subprocess.run([sys.executable, str(self.root / ".claude/hooks/guard_bash.py")],
                                 input=payload, capture_output=True, env=env)
         self.assertEqual(2, result.returncode)
+
+    def test_bash_guard_last_verification_forms(self):
+        # A13-68 à A13-74 : terminateur « EOF) », refspec calculé, gh api.
+        for command in (
+                        'git commit --allow-empty -m "$(cat <<\'EOF\'\nfix: l\'analyse\nEOF)" && git push origin main',
+                        'git commit -m "$(cat <<\'EOF\'\nfix\nEOF )" && git push origin main',
+                        'gh pr create --draft --title t --body "$(cat <<\'EOF\'\nRésumé\nEOF)" && gh pr merge 3 --squash',
+                        'gh api -X PUT "repos/o/r/pulls/$PR/merge" -f merge_method=squash',
+                        'gh api -X PUT repos/o/r/contents/README.md -f message=m -f content=eA==',
+                        "gh api graphql -f query='mutation { merge''PullRequest(input: {}) { x } }'",
+                        ):
+            with self.subTest(command):
+                self.assertEqual(2, self.bash(command))
+        for command in (
+                        'grep -rn "mergePullRequest" .claude/hooks/',
+                        'git commit -m "$(cat <<\'EOF\'\nfix(hook): refuser markPullRequestReadyForReview\nEOF\n)"',
+                        'gh api -X PUT repos/o/r/contents/README.md -f branch=lot-00a-x -f message=m',
+                        'cat <<EOF\nEOFX)\nEOF\ngit status',
+                        ):
+            with self.subTest(command):
+                self.assertEqual(0, self.bash(command))
 
     def test_bash_guard_resolves_head(self):
         self.init_git()  # current branch: lot-00a-production-harness

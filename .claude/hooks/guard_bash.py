@@ -168,8 +168,13 @@ class Parser:
             end = self.n if j == -1 else j
             line = self.cmd[self.i:end]
             self.i = self.n if j == -1 else j + 1
-            if (line.lstrip("\t") if strip_tabs else line) == delim:
+            text = line.lstrip("\t") if strip_tabs else line
+            if text == delim:
                 body_end = end - len(line)
+                break
+            if delim and text.startswith(delim) and text[len(delim):].lstrip(" \t").startswith(")"):
+                body_end = end - len(line)            # `EOF)` closes inside $(...)
+                self.i = body_end + (len(line) - len(text)) + len(delim)
                 break
         else:
             body_end = self.n
@@ -372,7 +377,7 @@ def check_push(args: list[str], cwd: str | None, git_dir: str | None = None) -> 
         if "*" in dst:
             return f"push par motif '{spec}' interdit (R12)"
         target = _short(dst)
-        if target in ("HEAD", "@"):
+        if target in ("HEAD", "@") or "$()" in target:
             target = _branch(cwd, git_dir)
             if target in ("HEAD", "inconnue"):
                 return "push de HEAD sans branche identifiable interdit (R12)"
@@ -446,12 +451,14 @@ def _track_checkout(sub: str, args: list[str], cwd: str | None, git_dir: str | N
         _BRANCHES[key] = "HEAD"
         return
     if "--" in args:
-        args = args[:args.index("--")]
-    names = [a for a in args if not a.startswith("-")]
+        return                                    # restores files, branch unchanged
+    names = [a for a in args if not a.startswith("-") or a == "-"]
     if not names:
         return
     name = names[0]
-    if _is_local_branch(cwd, git_dir, name):
+    if name == "-":
+        _BRANCHES[key] = "inconnue"
+    elif _is_local_branch(cwd, git_dir, name):
         _BRANCHES[key] = name
     elif sub == "switch" or not os.path.exists(_resolve(cwd, name)):
         _BRANCHES[key] = "inconnue"
@@ -486,11 +493,14 @@ def judge(words: list[str], depth: int, cwd: str | None, git_dir: str | None = N
                 joined = " ".join(rest)
                 if any(name in joined for name in GRAPHQL):
                     return "fusion ou sortie de brouillon par GraphQL interdite (R03, R12)"
-                if re.search(r"/pulls/[0-9]+/merge\b|/merges\b|\bauto_merge\b|/ready_for_review\b", joined):
+                if re.search(r"/pulls/[^/\s]+/merge\b|/merges\b|\bauto_merge\b|/ready_for_review\b", joined):
                     return "fusion ou sortie de brouillon par l'API interdite (R03, R12)"
                 if re.search(r"refs/heads/(main|master)\b|\bbranch=(main|master)\b", joined) or \
                         ("createCommitOnBranch" in joined and re.search(r"\b(main|master)\b", joined)):
                     return "écriture sur main par l'API interdite (R12)"
+                if "/contents/" in joined and re.search(r"\b(PUT|DELETE)\b", joined) and \
+                        not re.search(r"\bbranch=", joined):
+                    return "écriture par l'API sans branche explicite (branche par défaut : main) interdite (R12)"
             return None
         if base == "git":
             rest = words[i + 1:]
@@ -524,6 +534,7 @@ def judge(words: list[str], depth: int, cwd: str | None, git_dir: str | None = N
 
 def evaluate(segments: list[list[str]], depth: int, cwd: str | None) -> str | None:
     stack: list[str | None] = []
+    exported_git_dir: str | None = None
     for words in segments:
         if words == ["("]:
             stack.append(cwd)
@@ -531,8 +542,14 @@ def evaluate(segments: list[list[str]], depth: int, cwd: str | None) -> str | No
         if words == [")"]:
             cwd = stack.pop() if stack else cwd
             continue
-        git_dir = None
-        while words and (words[0] in ("{", "}", "!") or re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", words[0], re.S)):
+        git_dir = exported_git_dir
+        if words[0] in ("export", "declare", "typeset") and len(words) > 1:
+            for w in words[1:]:
+                if w.startswith("GIT_DIR="):
+                    exported_git_dir = _resolve(cwd, w.split("=", 1)[1])
+            continue
+        while words and (words[0] in ("{", "}", "!", "if", "then", "else", "elif", "fi", "do", "done",
+                                      "while", "until", "time") or re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", words[0], re.S)):
             if words[0].startswith("GIT_DIR="):
                 git_dir = _resolve(cwd, words[0].split("=", 1)[1])
             words = words[1:]
@@ -554,8 +571,6 @@ def evaluate(segments: list[list[str]], depth: int, cwd: str | None) -> str | No
 def reason(command: str, depth: int = 0, cwd: str | None = None) -> str | None:
     if depth > MAX_DEPTH:
         return "imbrication trop profonde pour être vérifiée"
-    if any(name in command for name in GRAPHQL):
-        return "fusion ou sortie de brouillon par GraphQL interdite (R03, R12)"
     try:
         segments = Parser(command, depth, cwd).parse(depth)
     except Blocked as exc:

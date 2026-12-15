@@ -217,7 +217,12 @@ refuse donc pas un texte qui ne fait que mentionner `git push origin main`
 Non couverts : commandes indirectes (`$x push`, `$(which git)`),
 `git send-pack`, alias git, scripts et fonctions shell, `<<` dans une
 expression arithmétique `(( ))`, motifs `case` dans `$(...)` (refusés à
-tort au pire). Faux positifs connus : un mot `git` n'importe où dans une
+tort au pire), script passé à un shell par heredoc (`bash <<'EOF'`) ou par
+substitution (`bash -c "$(cat …)"`), effets de `push.default=upstream`
+(une branche qui suit `main` y pousse). Une substitution est jugée avec le
+répertoire et la branche connus au début de la commande (un `cd` ou un
+`checkout` placé avant elle dans la même commande n'est pas pris en compte
+pour elle). Faux positifs connus : un mot `git` n'importe où dans une
 commande simple (`echo Ne pas lancer git push origin main`).
 **Limites** : ne s'appliquent qu'aux outils de Claude Code de ce dépôt ;
 reconnaissance par motifs, contournable (scripts, alias, variables) ; en cas
