@@ -200,15 +200,16 @@ figé d'une décision acceptée et toute édition manuelle du verrou ;
 `.claude/hooks/guard_bash.py` refuse fusion, sortie de brouillon, push sur
 `main` (y compris `HEAD` quand la branche courante est `main`), push forcé,
 `--all`, `--mirror`, `--prune`, suppression distante, motifs `*`, push sans
-branche explicite, `--no-verify` ; il lit la commande ligne par ligne et mot à mot
-(guillemets, commentaires limités à leur ligne, redirections, `bash -c`,
-`eval`, sous-shells, substitutions `$(...)` même entre guillemets, `HEAD`
-résolu dans le répertoire de `git -C` ou `cd`) et ne refuse
-donc pas un texte qui ne fait que mentionner `git push origin main`.
-Non couverts : `$(which git)`, `git send-pack`, `gh pr --repo … merge`,
-alias et scripts ; un heredoc qui mentionne `git push origin main` est
-refusé à tort ; les règles `gh api` restent de coût quadratique sur des
-commandes de plus de 100 Ko.
+branche explicite, `--no-verify` et `git commit -n` ; il analyse la commande
+en une seule passe (guillemets sur plusieurs lignes, échappements,
+concaténations comme `"ma"in` recomposées, commentaires seulement en début
+de mot non cité, redirections, corps de heredoc ignorés, `bash -c`, `eval`,
+sous-shells avec leur propre répertoire, substitutions `$(...)` et backquotes
+inspectées récursivement hors guillemets simples, `HEAD` résolu dans le
+répertoire de `git -C` ou `cd`) et ne refuse donc pas un texte qui ne fait
+que mentionner `git push origin main` (message de commit, `--body`, heredoc).
+Non couverts : commandes indirectes (`$x push`, `$(which git)`),
+`git send-pack`, alias git, scripts et fonctions shell.
 **Limites** : ne s'appliquent qu'aux outils de Claude Code de ce dépôt ;
 reconnaissance par motifs, contournable (scripts, alias, variables) ; en cas
 d'erreur interne, le hook de décisions laisse passer. Ce sont des garde-fous :

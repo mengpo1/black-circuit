@@ -168,7 +168,19 @@ du hook introduite par la correction d'A13-34.**
 
 ## Contre-vérification du hook
 
-À compléter par A13.
+Cinquième passage d'A13 (Opus, effort max, lecture seule) sur `87f227a`,
+limité aux corrections d'A13-40 à A13-46. Aucun bloquant.
+
+| ID | Niveau | Constat | Suite |
+|---|---|---|---|
+| A13-47 | Majeur | Hook : découpage par lignes et `shlex` non POSIX ; « # » cité, chaîne multiligne, guillemet non fermé ou échappé masquent la suite | [ANO-0020](../anomalies/ANO-0020-guard-bash-tokenizer.md) |
+| A13-48 | Mineur | Hook : concaténation de guillemets (`"ma"in`, `"--for"ce`) non recomposée | ANO-0020 |
+| A13-49 | Mineur | Hook : faux positifs sur du texte cité (heredoc de message de commit, `--body=`, backquotes entre guillemets simples) | ANO-0020 |
+| A13-50 | Mineur | Hook : cache de branche non indexé par répertoire ; `cd` d'un sous-shell persistant | ANO-0020 |
+| A13-51 | Mineur | Hook : `git commit -n` non détecté | ANO-0020 |
+| A13-52 | Mineur | Le test d'A13-43 ne passe pas par le chemin HAR001 avec `--base` | test CLI ajouté (nom non UTF-8 sous `tools/governance`, sortie texte et JSON) |
+| A13-53 | Observation | Hook : substitution imbriquée | analyse récursive, testée |
+| A13-54 | Observation | Hook : performances | analyse linéaire, test de durée conservé |
 
 ## Synthèse
 

@@ -68,6 +68,23 @@ class CliTests(RepoCase):
         self.assertEqual(0, self.cli("check", "--only", "lock").returncode)
 
 
+    def test_non_utf8_harness_file_name_with_base(self):
+        # A13-52 : un nom non UTF-8 sous tools/governance passe par HAR001 (chemin --base).
+        import os
+        if os.name == "nt" or sys.platform == "darwin":
+            self.skipTest("noms non UTF-8 impossibles sur ce système de fichiers")
+        self.init_git()
+        name = os.path.join(os.fsencode(self.root), b"tools", b"governance", b"note-\xe9.txt")
+        with open(name, "wb") as fh:
+            fh.write(b"x\n")
+        self.commit()
+        for extra in ((), ("--json",)):
+            with self.subTest(extra):
+                result = self.cli("--base", "main", "check", *extra)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertIn(result.returncode, (0, 1))
+                self.assertIn("HAR001", result.stdout)
+
 class HookTests(RepoCase):
     def hook(self, name: str, payload: dict) -> int:
         return subprocess.run([sys.executable, str(self.root / ".claude/hooks" / name)],
@@ -120,6 +137,48 @@ class HookTests(RepoCase):
                         "gh pr create --draft --body \"Aucun git push vers main (R12)\""):
             with self.subTest(command):
                 self.assertEqual(0, self.bash(command))
+
+    def test_bash_guard_blocks_quoting_tricks(self):
+        # A13-47 à A13-51 et A13-53 : le reste de la commande ne doit jamais être masqué.
+        for command in ('TITLE="LOT-00A #3" && git push origin main',
+                        'git commit -m "fix: hook\n\nRefs #12" && git push --force origin lot-00a-x',
+                        'git commit -m "titre\n#12 suite\n" && git push origin main',
+                        'echo "pas fermé\nsuite" ; git push origin main',
+                        'echo "a \\" # b" && git push origin main',
+                        "echo 'a # b' && git push origin main",
+                        'git push origin "ma"in', "git push origin ma\\in", 'git push "--for"ce origin x',
+                        "git push origin 'mai''n'", "git commit -n -m x", "git commit -anm x",
+                        "git commit -S -n -m x", "git commit -am x -n",
+                        'echo "$(echo "$(git push origin main)")"',
+                        "echo $(bash -c 'git push --force origin x')",
+                        "cat <<EOF\ntexte\nEOF\ngit push origin main"):
+            with self.subTest(command):
+                self.assertEqual(2, self.bash(command))
+
+    def test_bash_guard_allows_quoted_text(self):
+        for command in ("git commit -m \"$(cat <<'EOF'\nfix: hook\n\n- refuse git push --force\nEOF\n)\"",
+                        'gh pr create --body="Ne jamais lancer git push --force"',
+                        "git commit -m 'interdit : `git push origin main`'",
+                        "echo 'bash -c \"git push origin main\"'",
+                        "cat <<'EOF' > note.md\ngit push --force origin main\nEOF",
+                        "git commit -m x -- notes.md", "git commit -mnope", "git commit -m \"-n\"",
+                        "git commit -m x -- -n"):
+            with self.subTest(command):
+                self.assertEqual(0, self.bash(command))
+
+    def test_bash_guard_subshell_cd_does_not_leak(self):
+        self.init_git()
+        other = self.root.parent / "autre"
+        import subprocess as sp
+        from tests.helpers import GIT_ENV
+        sp.run(["git", "clone", "-q", "--branch", "main", str(self.root), str(other)], check=True, env=GIT_ENV, capture_output=True)
+        cases = ((f"(cd {other}) && git push origin HEAD", 0),
+                 (f"(cd {other} && git status) ; git push origin HEAD", 0),
+                 (f"git push origin HEAD && cd {other} && git push origin HEAD", 2))
+        for command, expected in cases:
+            with self.subTest(command):
+                payload = {"tool_name": "Bash", "cwd": str(self.root), "tool_input": {"command": command}}
+                self.assertEqual(expected, self.hook("guard_bash.py", payload))
 
     def test_bash_guard_resolves_head(self):
         self.init_git()  # current branch: lot-00a-production-harness
