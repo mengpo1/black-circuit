@@ -17,6 +17,7 @@ from . import frontmatter
 from .core import ERROR, INFO, WARNING, Context, Finding, Record, frozen_digest
 
 LOCK_PATH = "tools/governance/accepted.lock.json"
+POLICY_PATH = "tools/governance/policy.json"
 
 
 # --------------------------------------------------------------------------
@@ -472,6 +473,8 @@ def owner_authorizations(ctx: Context, records: dict[str, Record] | None) -> dic
 def base_error(ctx: Context, check: str) -> list[Finding]:
     if ctx.base and ctx.git.merge_base(ctx.base) is None:
         return [Finding("BAS001", "", f"{check} : base '{ctx.base}' introuvable, contrôles différentiels impossibles")]
+    if ctx.base and ctx.audit and not ctx.git.is_ancestor(ctx.base):
+        return [Finding("BAS002", "", f"{check} : base '{ctx.base}' non ancêtre de HEAD : historique de main réécrit (R12)")]
     return []
 
 
@@ -627,7 +630,14 @@ def check_scope(ctx: Context) -> list[Finding]:
     changed = ctx.git.changed_files(ctx.base)
     if changed is None:
         return [Finding("SCO006", "", f"impossible de calculer les fichiers modifiés depuis {ctx.base}")]
-    always = ctx.policy["scope"]["always_forbidden"]
+    always = list(ctx.policy["scope"]["always_forbidden"])
+    # Une PR ou un push qui affaiblit sa propre politique reste jugé aussi sur
+    # celle de la base (A13-87).
+    try:
+        base_policy = json.loads(ctx.git.show(ctx.base, POLICY_PATH) or "{}")
+        always += [p for p in base_policy.get("scope", {}).get("always_forbidden", []) if p not in always]
+    except (json.JSONDecodeError, AttributeError):
+        pass
     for rel in changed:
         if _match(rel, always):
             out.append(Finding("SCO002", rel, "fichier de jeu interdit tant qu'aucun mandat ne l'ouvre"))
@@ -636,6 +646,9 @@ def check_scope(ctx: Context) -> list[Finding]:
         gov = ctx.policy["scope"].get("governance_branch_pattern")
         if gov and ctx.branch and re.match(gov, ctx.branch):
             return out + _governance_scope(ctx, changed)
+        if ctx.audit and ctx.branch in ctx.policy["scope"].get("unscoped_branches", []):
+            return out + [Finding("SCO008", "", "audit après fusion : périmètre du lot contrôlé dans la PR ; "
+                                  "fichiers toujours interdits contrôlés ici", INFO)]
         if ctx.branch in ctx.policy["scope"].get("unscoped_branches", []) and not changed:
             return out + [Finding("SCO004", "", f"branche '{ctx.branch}' : aucun changement à contrôler", INFO)]
         return out + [Finding("SCO004", "", f"branche '{ctx.branch}' sans lot identifiable : toute production passe par une branche de lot (R01)")]
@@ -644,6 +657,10 @@ def check_scope(ctx: Context) -> list[Finding]:
     if lot is None:
         if lot_id not in ctx.policy["scope"].get("bootstrap_lots", []):
             return out + [Finding("SCO003", "", f"lot {lot_id} absent du registre des mandats sur la base : un mandat est accepté et fusionné avant sa production")]
+        # Exception d'amorçage : seulement tant que la base ne contient aucun mandat
+        # (elle s'éteint dès qu'un mandat, LOT-00A compris, figure sur main).
+        if any(r.prefix == "LOT" for r in (ctx.base_records() or {}).values()):
+            return out + [Finding("SCO003", "", f"exception d'amorçage éteinte : la base contient déjà un mandat ; {lot_id} doit être accepté et fusionné avant sa production")]
         lot = ctx.record_map().get(lot_id)
         if lot is None or lot.prefix != "LOT":
             return out + [Finding("SCO003", "", f"lot {lot_id} absent du registre des mandats")]
@@ -805,7 +822,8 @@ def check_configs(ctx: Context) -> list[Finding]:
             for ref in USES.findall(line.split(" #", 1)[0]):
                 if not ref.startswith("./") and not re.search(r"@[0-9a-f]{40}$", ref):
                     out.append(Finding("CFG004", f"{rel}:{i + 1}", f"action '{ref}' non épinglée sur un SHA complet"))
-    main_wf = ctx.read(wf["main_workflow"]) or ""
+    main_wf = "\n".join(l for l in (ctx.read(wf["main_workflow"]) or "").splitlines()
+                        if not l.lstrip().startswith("#"))  # un commentaire ne compte pas (A13-88)
     for needle in wf["required_steps"]:
         if needle not in main_wf:
             out.append(Finding("CFG007", wf["main_workflow"], f"le workflow principal doit exécuter '{needle}'"))

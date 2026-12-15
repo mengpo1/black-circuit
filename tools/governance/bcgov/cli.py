@@ -15,12 +15,24 @@ from .core import ERROR, Context, load_policy
 def _context(args: argparse.Namespace) -> Context:
     root = Path(args.root).resolve()
     policy = load_policy(root)
-    ctx = Context(root, policy, base=args.base, branch=None, lot=args.lot)
+    ctx = Context(root, policy, base=args.base, branch=None, lot=args.lot, audit=args.audit)
     ctx.branch = args.branch or os.environ.get("GITHUB_HEAD_REF") or ctx.git.current_branch()
     return ctx
 
 
+def _bad_base(args: argparse.Namespace) -> str | None:
+    if args.base is not None and not args.base.strip():
+        return "--base vide : les contrôles différentiels passeraient en silence"
+    if getattr(args, "audit", False) and not args.base:
+        return "--audit exige --base (commit précédent de main)"
+    return None
+
+
 def cmd_check(args: argparse.Namespace) -> int:
+    problem = _bad_base(args)
+    if problem:
+        print(problem, file=sys.stderr)
+        return 2
     ctx = _context(args)
     only = args.only.split(",") if args.only else None
     unknown = [n for n in (only or []) if n not in checks.CHECKS]
@@ -33,6 +45,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         payload = {
             "version": __version__,
             "checks": only or list(checks.CHECKS),
+            "audit": args.audit,
             "base": args.base,
             "lot": checks.resolve_lot(ctx),
             "findings": [f.as_dict() for f in findings],
@@ -102,6 +115,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--base", help="référence git de base (ex. origin/main) pour les contrôles différentiels")
     parser.add_argument("--branch", help="branche à contrôler (défaut : GITHUB_HEAD_REF ou branche courante)")
     parser.add_argument("--lot", help="identifiant du lot actif (défaut : déduit de la branche)")
+    parser.add_argument("--audit", action="store_true",
+                        help="audit après fusion sur main (événement push) : --base est le commit "
+                             "précédent de main, qui doit être un ancêtre de HEAD ; le périmètre du lot "
+                             "a été contrôlé dans la PR")
     sub = parser.add_subparsers(dest="command")
     p_check = sub.add_parser("check", help="exécuter les contrôles (défaut)")
     p_lock = sub.add_parser("lock", help="ajouter au verrou les enregistrements nouvellement décidés")

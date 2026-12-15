@@ -506,6 +506,10 @@ def judge(words: list[str], depth: int, cwd: str | None, git_dir: str | None = N
                 if re.search(r"refs/heads/(main|master)\b|\bbranch=(main|master)\b", joined) or \
                         ("createCommitOnBranch" in joined and re.search(r"\b(main|master)\b", joined)):
                     return "écriture sur main par l'API interdite (R12)"
+                if re.search(r"/rulesets\b|/branches/[^/\s]+/protection\b", joined) and \
+                        (re.search(r"(POST|PUT|PATCH|DELETE)\b", joined) or
+                         re.search(r"(^|\s)(-f|-F|--field|--raw-field|--input)\b", joined)):
+                    return "modification des protections de branche réservée au propriétaire (ARB-0003)"
                 if "/contents/" in joined and re.search(r"(PUT|DELETE)\b", joined) and \
                         not re.search(r"\bbranch=", joined):
                     return "écriture par l'API sans branche explicite (branche par défaut : main) interdite (R12)"

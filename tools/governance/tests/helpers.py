@@ -88,8 +88,9 @@ class RepoCase(unittest.TestCase):
 
     # ---- running checks ------------------------------------------------
     def run_checks(self, only: list[str] | None = None, base: str | None = None,
-                   branch: str | None = "lot-00a-production-harness", lot: str | None = None):
-        ctx = Context(self.root, load_policy(self.root), base=base, branch=branch, lot=lot)
+                   branch: str | None = "lot-00a-production-harness", lot: str | None = None,
+                   audit: bool = False):
+        ctx = Context(self.root, load_policy(self.root), base=base, branch=branch, lot=lot, audit=audit)
         return checks.run(ctx, only)
 
     def codes(self, only=None, **kw) -> set[str]:

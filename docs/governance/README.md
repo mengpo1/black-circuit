@@ -5,6 +5,7 @@
 - [Registres](registries.md) — formats et traçabilité
 - [Équipe et profils d'agents](team.md)
 - [Adaptations des modèles et niveaux d'effort](model-adaptations.md)
+- [Protection de `main` : état réel, réglages et vérification](main-protection.md)
 - [Arbitrages (ARB)](arbitrages/README.md) · [Risques (RSK)](risks/README.md)
 - [Modèles d'enregistrements](templates/README.md)
 
@@ -12,7 +13,7 @@
 
 | Acteur | Responsabilités |
 |---|---|
-| Jean-François (propriétaire) | Direction créative, arbitrages fonctionnels, acceptation des ADR/MEC/ARB/LOT, validation manuelle, fusion |
+| Propriétaire du projet | Direction créative, arbitrages fonctionnels, acceptation des ADR/MEC/ARB/LOT, validation manuelle, fusion |
 | ChatGPT | Direction de projet, rédaction des mandats, contre-expertise, supervision des contributions |
 | Claude Code | Direction technique, études, production, tests, documentation, relecture indépendante |
 

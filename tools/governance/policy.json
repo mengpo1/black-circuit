@@ -183,7 +183,10 @@
     "required_steps": [
       "tools/governance/check.py --base",
       "unittest discover -s tools/governance/tests",
-      "tools/governance/yaml_crosscheck.py"
+      "tools/governance/yaml_crosscheck.py",
+      "BEFORE: ${{ github.event.before }}",
+      "python tools/governance/check.py --base \"$GOV_BASE\" $GOV_AUDIT | tee",
+      "cancel-in-progress: ${{ github.event_name == 'pull_request' }}"
     ]
   },
   "harness_paths": ["tools/governance/*", ".github/*", ".claude/*", ".gitattributes"],

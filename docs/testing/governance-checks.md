@@ -25,6 +25,49 @@ simple de le provoquer.
 Avec `--base`, une base introuvable est une erreur (BAS001) pour `statuses`,
 `lock`, `scope` : les contrôles différentiels ne passent jamais en silence.
 
+### Base selon l'événement de CI (LOT-00A-R1, R3)
+
+L'étape « Base des contrôles » du workflow choisit la base :
+
+| Événement | Base | Mode |
+|---|---|---|
+| `pull_request` | `origin/<branche cible>` (`main`) | normal |
+| `push` sur `main` | `github.event.before`, le commit précédent de `main` | `--audit` |
+| `push` sans commit précédent (SHA nul : `main` supprimée puis recréée) | — | **échec** de l'étape |
+| `push`, base inaccessible (historique réécrit ou incomplet) | — | **échec** de l'étape |
+| `workflow_dispatch` | `origin/main` ; lancé sur `main`, c'est un contrôle non différentiel | normal |
+
+Avant LOT-00A-R1, un push sur `main` utilisait `--base origin/main`. Or, au
+moment du push, `origin/main` désigne le commit poussé lui-même : les
+contrôles différentiels comparaient HEAD à lui-même et ne voyaient ni un
+verrou réécrit (LCK003), ni un fichier de jeu (SCO002), ni une modification
+du harnais (HAR001). Le comportement a été reproduit avant correction, voir
+le rapport LOT-00A-R1 et `PostMergeAuditTests`.
+
+En mode `--audit`, la base doit être un ancêtre de HEAD (BAS002 sinon :
+historique de `main` réécrit). Le périmètre propre au lot, déjà contrôlé
+dans la PR, n'est pas recontrôlé (SCO008, information). Les fichiers
+toujours interdits, le verrou, les statuts et HAR001 le sont. Les fichiers
+toujours interdits sont ceux de la politique du commit **et** de celle de
+la base : une PR ou un push qui retire un motif de `always_forbidden` ne se
+l'applique pas (A13-87). Les autres règles sont lues dans le commit
+contrôlé ; un affaiblissement du harnais n'est signalé que par HAR001.
+
+`check.py` refuse un `--base` vide et un `--audit` sans `--base` (code 2).
+CFG007 ignore les lignes de commentaire du workflow. Un run de push sur
+`main` n'est jamais annulé par un run plus récent, et chacun a son propre
+groupe de concurrence (A13-84).
+
+**Limites.**
+- Un push marqué `[skip ci]` ou `[no ci]` n'est pas audité.
+- Les commits intermédiaires d'un push ne sont pas examinés un à un : un
+  secret ajouté puis retiré dans le même push reste dans l'historique
+  public. Seule la *push protection* de GitHub le couvre.
+- `WorkflowBaseStepTests` exécute l'étape sous bash et n'est pas lancé
+  sous Windows. Une fusion de
+plusieurs commits est contrôlée en bloc, de `before` à HEAD. L'audit
+constate après coup : seule la protection de `main` empêche.
+
 ## Correspondance avec le mandat
 
 | Exigence (mandat §8) | Contrôle | Codes |
@@ -35,13 +78,13 @@ Avec `--base`, une base introuvable est une erreur (BAS001) pour `statuses`,
 | Unicité des identifiants | `registries` | REG001–REG008 |
 | Validité des références croisées | `references` | REF001–REF003 |
 | Cohérence des statuts | `statuses` | STA001–STA011, DEC001–DEC002 (avertissements) |
-| Respect du périmètre des mandats | `scope` | SCO000–SCO007 |
+| Respect du périmètre des mandats | `scope` | SCO000–SCO008 |
 | Traçabilité des décisions | `traceability` | TRC001–TRC004 |
 | Détection des modifications de décisions acceptées | `lock` (+ `statuses` STA008, STA011) | LCK001–LCK007 |
 | Présence des rapports de production | `reports` | RPT001–RPT004 |
 | Absence de secrets dans les livrables | `secrets` | SEC001–SEC004 |
 | Validation des configurations (mandat §9) | `configs` | CFG001–CFG007, HAR001 (avertissement) |
-| Base différentielle introuvable | `statuses`, `lock`, `scope` | BAS001 |
+| Base différentielle introuvable ou non ancêtre (audit) | `statuses`, `lock`, `scope` | BAS001, BAS002 |
 
 ## Détail et limites
 

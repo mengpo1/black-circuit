@@ -68,6 +68,23 @@ class CliTests(RepoCase):
         self.assertEqual(0, self.cli("check", "--only", "lock").returncode)
 
 
+    def test_audit_mode_through_the_cli(self):
+        # A13-88 (M3) : --audit est bien transmis par la ligne de commande.
+        self.init_git()
+        self.git("checkout", "-q", "main")
+        before = self.git("rev-parse", "HEAD").strip()
+        self.write("docs/roadmap/x.md", "x\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "x")
+        result = self.cli("--branch", "main", "--base", before, "--audit", "check")
+        self.assertEqual(0, result.returncode, result.stdout)
+        self.assertIn("SCO008", result.stdout)
+        self.assertEqual(1, self.cli("--branch", "main", "--base", before, "check").returncode)
+
+    def test_empty_base_or_audit_without_base_is_refused(self):
+        self.assertEqual(2, self.cli("--base", "", "check").returncode)
+        self.assertEqual(2, self.cli("--audit", "check").returncode)
+
     def test_non_utf8_harness_file_name_with_base(self):
         # A13-52 : un nom non UTF-8 sous tools/governance passe par HAR001 (chemin --base).
         import os
@@ -326,6 +343,19 @@ class HookTests(RepoCase):
                         'gh pr create --draft --body "$(cat <<\'EOF\'\nRefuse mergePullRequest et git push origin main\nEOF\n)"',
                         'git commit -m "$(cat <<\'EOF\'\nfix\nEOF)" && git push -u origin lot-00a-x',
                         ):
+            with self.subTest(command):
+                self.assertEqual(0, self.bash(command))
+
+    def test_bash_guard_protects_branch_rules(self):
+        # A13-85 : l'identité partagée a les droits d'administration.
+        for command in ("gh api -X POST repos/o/r/rulesets --input r.json",
+                        "gh api -X DELETE repos/o/r/rulesets/42",
+                        "gh api --method PUT repos/o/r/rulesets/42 -f enforcement=disabled",
+                        "gh api -X DELETE repos/o/r/branches/main/protection"):
+            with self.subTest(command):
+                self.assertEqual(2, self.bash(command))
+        for command in ("gh api repos/o/r/rulesets", "gh api repos/o/r/rules/branches/main",
+                        "gh api repos/o/r/branches/main/protection"):
             with self.subTest(command):
                 self.assertEqual(0, self.bash(command))
 

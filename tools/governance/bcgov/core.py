@@ -102,6 +102,9 @@ class Git:
         out = self._run("merge-base", base, "HEAD")
         return out.strip() if out else None
 
+    def is_ancestor(self, base: str) -> bool:
+        return self._run("merge-base", "--is-ancestor", base, "HEAD") is not None
+
     def changed_files(self, base: str) -> list[str] | None:
         mb = self.merge_base(base)
         if mb is None:
@@ -136,8 +139,9 @@ class Git:
 
 class Context:
     def __init__(self, root: Path, policy: dict, base: str | None = None,
-                 branch: str | None = None, lot: str | None = None):
+                 branch: str | None = None, lot: str | None = None, audit: bool = False):
         self.root = root
+        self.audit = audit
         self.policy = policy
         self.base = base
         self.branch = branch

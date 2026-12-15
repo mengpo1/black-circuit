@@ -283,3 +283,31 @@ vérifications des corrections, de plus en plus ciblées.
 
 Le hook `guard_bash` a concentré la plupart des constats. Ce n'est qu'un
 garde-fou : la protection de `main` (ARB-0003) et la CI font foi.
+
+## LOT-00A-R1
+
+### Relecture des corrections R1 à R5 (arbre de travail sur `2088267`)
+
+Neuvième passage d'A13, lancé avec le profil `a13-relecture-independante`
+(Opus, effort max, lecture seule), sur une copie jetable du dépôt. Environ
+25 essais. Résultats : 238 tests OK, `check.py --base origin/main` sans
+erreur. Les fusions légitimes de LOT-00A et R1 sur la vraie base `d1319e3`
+passent, en no-ff, en squash et en fast-forward. **Avis : favorable avec
+réserves.**
+
+| ID | Niveau | Constat | Suite |
+|---|---|---|---|
+| A13-84 | Majeur | Runs de push annulés par la concurrence ; `[skip ci]` : changement absorbé sans audit | concurrence par push, jamais annulée, exigée par CFG007 ; `[skip ci]` documenté |
+| A13-85 | Majeur | « Aucun agent n'a ce droit » est faux : l'identité partagée est administratrice | limite documentée ; `guard_bash` refuse les écritures sur les rulesets et la protection |
+| A13-86 | Mineur | SHA nul accepté sans erreur | erreur de l'étape ; testé |
+| A13-87 | Mineur | Audit jugé sur la politique du commit poussé | fichiers interdits de la base appliqués ; testé |
+| A13-88 | Mineur | Mutations du branchement non détectées (M3, M4, M5) ; `--base ""` silencieux | CFG007 sans commentaires et exigences exactes ; test CLI `--audit` ; `--base` vide et `--audit` sans base refusés |
+| A13-89 | Mineur | Source du check `governance` non épinglée | `integration_id: 15368` |
+| A13-90 | Mineur | Deux chiffres de R2 inexacts | corrigés |
+| A13-91 | Mineur | Ruleset limité à `main` : redondance surestimée | table corrigée ; ruleset des branches de lot proposé |
+| A13-92 | Mineur | Consignes du modèle de rapport comptées comme contenu | commentaires HTML |
+| A13-93 | Observation | R4 satisfaisant ; précisions ; test en double | `lifecycle.md` précisé ; doublon retiré |
+| A13-94 | Observation | Validation du propriétaire non traçable | section dédiée du rapport R1 ; ARB laissés au propriétaire |
+| A13-95 | Observation | Points confirmés : reproduction exacte, pas d'injection, compatibilité bash 3.2 et Git Bash | — |
+
+Les corrections ci-dessus restent à vérifier par A13 sur le commit.

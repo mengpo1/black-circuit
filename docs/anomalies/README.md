@@ -27,3 +27,5 @@ relecture indépendante bloquants ou majeurs y sont enregistrés. Modèle : [ANO
 | [ANO-0020](ANO-0020-guard-bash-tokenizer.md) | Hook guard_bash.py : guillemets et chaînes multilignes masquaient la suite de la commande | majeur | implementee |
 | [ANO-0021](ANO-0021-guard-bash-substitutions.md) | Hook guard_bash.py : un heredoc dans une substitution masquait la suite de la commande | majeur | implementee |
 | [ANO-0022](ANO-0022-guard-bash-heredoc-terminator.md) | Hook guard_bash.py : un terminateur « EOF) » masquait la suite de la commande | majeur | implementee |
+| [ANO-0023](ANO-0023-push-audit-blind.md) | CI : sur un push vers main, les contrôles différentiels comparaient le commit à lui-même | majeur | implementee |
+| [ANO-0024](ANO-0024-bootstrap-extinction.md) | Exception d'amorçage applicable alors qu'un autre mandat figure sur la base | mineur | implementee |

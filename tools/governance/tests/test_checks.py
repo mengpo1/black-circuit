@@ -635,6 +635,139 @@ class LockTests(RepoCase):
         self.assertCode("BAS001", ["statuses"], base="mian")
 
 
+class PostMergeAuditTests(RepoCase):
+    """LOT-00A-R1, R3 : après un push sur main, la base est le commit précédent
+    de main (github.event.before), pas origin/main, qui désigne alors HEAD."""
+    amend = LockTests.amend
+    forge_lock = LockTests.forge_lock
+
+    def push_on_main(self, change) -> str:
+        self.init_git()
+        self.git("checkout", "-q", "main")
+        before = self.git("rev-parse", "HEAD").strip()
+        change()
+        self.commit()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")  # actions/checkout sur push
+        return before
+
+    def audit_codes(self, before: str, only=None) -> set[str]:
+        return self.codes(only, base=before, branch="main", audit=True)
+
+    def test_origin_main_is_blind_after_push(self):
+        # Comportement reproduit avant correction : HEAD comparé à lui-même.
+        self.push_on_main(lambda: (self.amend(), self.forge_lock()))
+        self.assertNotIn("LCK003", self.codes(["lock"], base="origin/main", branch="main"))
+
+    def test_relocked_decision_is_detected(self):
+        before = self.push_on_main(lambda: (self.amend(), self.forge_lock()))
+        self.assertIn("LCK003", self.audit_codes(before, ["lock"]))
+
+    def test_frozen_change_is_detected(self):
+        before = self.push_on_main(self.amend)
+        self.assertIn("LCK002", self.audit_codes(before, ["lock"]))
+
+    def test_harness_change_is_reported(self):
+        before = self.push_on_main(lambda: self.replace("tools/governance/policy.json", '"owner"', '"owner" '))
+        found = {(f.code, f.path) for f in self.run_checks(["configs"], base=before, branch="main", audit=True)}
+        self.assertIn(("HAR001", "tools/governance/policy.json"), found)
+
+    def test_forbidden_game_file_is_detected(self):
+        before = self.push_on_main(lambda: self.write("game/A.cs", "class A {}\n"))
+        self.assertIn("SCO002", self.audit_codes(before, ["scope"]))
+
+    def test_regular_merge_is_clean(self):
+        before = self.push_on_main(lambda: self.write("docs/roadmap/notes.md", "x\n"))
+        self.assertEqual(set(), self.audit_codes(before))
+        found = {f.code for f in self.run_checks(["scope"], base=before, branch="main", audit=True)}
+        self.assertIn("SCO008", found)
+        # sans --audit, la même base signale à juste titre une production directe sur main
+        self.assertIn("SCO004", self.codes(["scope"], base=before, branch="main"))
+
+    def test_merge_of_several_commits(self):
+        self.init_git()
+        before = self.git("rev-parse", "main").strip()
+        self.write("docs/roadmap/a.md", "a\n")
+        self.commit("a")
+        self.amend()
+        self.forge_lock()
+        self.commit("b")
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "-m", "fusion", "lot-00a-production-harness")
+        self.assertIn("LCK003", self.audit_codes(before, ["lock"]))
+
+    def test_rewritten_history_is_an_error(self):
+        self.init_git()
+        self.git("checkout", "-q", "main")
+        self.write("docs/roadmap/a.md", "a\n")
+        self.commit("a")
+        before = self.git("rev-parse", "HEAD").strip()
+        self.git("reset", "-q", "--hard", "HEAD~1")
+        self.write("docs/roadmap/b.md", "b\n")
+        self.commit("b")
+        self.assertIn("BAS002", self.audit_codes(before, ["lock"]))
+
+    def test_weakened_policy_does_not_hide_forbidden_file(self):
+        # A13-87 : le push retire *.cs de la politique et ajoute un fichier .cs.
+        def change():
+            pol = json.loads(self.read("tools/governance/policy.json"))
+            pol["scope"]["always_forbidden"] = [p for p in pol["scope"]["always_forbidden"] if p != "*.cs"]
+            self.write("tools/governance/policy.json", json.dumps(pol, ensure_ascii=False, indent=2))
+            self.write("game/A.cs", "class A {}\n")
+        before = self.push_on_main(change)
+        self.assertIn("SCO002", self.audit_codes(before, ["scope"]))
+
+    def test_unreachable_base_is_an_error(self):
+        self.init_git()
+        self.git("checkout", "-q", "main")
+        self.assertIn("BAS001", self.audit_codes("0" * 40, ["lock"]))
+
+
+class WorkflowBaseStepTests(RepoCase):
+    """Exécute le script de l'étape « Base des contrôles » du workflow."""
+
+    def step(self, event: str, before: str = "", base_ref: str = "") -> tuple[int, dict, str]:
+        import os
+        import shutil
+        import subprocess
+        if shutil.which("bash") is None or os.name == "nt":
+            self.skipTest("bash requis")
+        lines = self.read(".github/workflows/governance.yml").splitlines()
+        start = next(i for i, l in enumerate(lines) if l.strip() == "- name: Base des contrôles")
+        run = next(i for i in range(start, len(lines)) if lines[i].strip() == "run: |")
+        indent = len(lines[run + 1]) - len(lines[run + 1].lstrip())
+        body = []
+        for line in lines[run + 1:]:
+            if line.strip() and len(line) - len(line.lstrip()) < indent:
+                break
+            body.append(line[indent:])
+        env_file = self.root / "github_env.txt"
+        env = dict(os.environ, EVENT=event, BEFORE=before, BASE_REF=base_ref, GITHUB_ENV=str(env_file))
+        result = subprocess.run(["bash", "-e", "-c", "\n".join(body)], cwd=self.root, env=env,
+                                capture_output=True, text=True)
+        values = dict(l.split("=", 1) for l in env_file.read_text().splitlines()) if env_file.exists() else {}
+        return result.returncode, values, result.stdout
+
+    def test_pull_request_uses_target_branch(self):
+        self.assertEqual((0, {"GOV_BASE": "origin/main", "GOV_AUDIT": ""}), self.step("pull_request", base_ref="main")[:2])
+
+    def test_push_uses_previous_commit_in_audit_mode(self):
+        self.init_git()
+        before = self.git("rev-parse", "HEAD").strip()
+        self.assertEqual((0, {"GOV_BASE": before, "GOV_AUDIT": "--audit"}), self.step("push", before)[:2])
+
+    def test_push_without_previous_commit_fails(self):
+        # A13-86 : main existe ; un SHA nul signifie main supprimée puis recréée.
+        self.assertEqual(1, self.step("push", "0" * 40)[0])
+        self.assertEqual(1, self.step("push", "")[0])
+
+    def test_unreachable_before_fails(self):
+        self.init_git()
+        self.assertEqual(1, self.step("push", "1" * 40)[0])
+
+    def test_manual_run_uses_origin_main(self):
+        self.assertEqual("origin/main", self.step("workflow_dispatch")[1]["GOV_BASE"])
+
+
 class ReportTests(RepoCase):
     REPORT = "docs/reports/LOT-00A-delivery-report.md"
 
@@ -764,6 +897,41 @@ class ScopeTests(RepoCase):
         self.write("Makefile", "all:\n")
         self.commit()
         self.assertCode("SCO004", ["scope"], base="main", branch="main")
+
+    # ---- LOT-00A-R1, R4 : exception d'amorçage -------------------------
+    def test_bootstrap_applies_while_base_has_no_mandate(self):
+        text = self.read(MANDATE)
+        self.remove(MANDATE)
+        self.init_git()
+        self.write(MANDATE, text)
+        self.commit()
+        self.assertNotIn("SCO003", self.codes(["scope"], base="main"))
+
+    def test_bootstrap_is_extinguished_by_another_mandate_on_base(self):
+        text = self.read(MANDATE)
+        self.remove(MANDATE)
+        self.write("docs/mandates/LOT-00B-x.md", text.replace("id: LOT-00A", "id: LOT-00B")
+                   .replace("branch: lot-00a-production-harness", "branch: lot-00b-x"))
+        self.init_git()
+        self.write(MANDATE, text)
+        self.commit()
+        self.assertCode("SCO003", ["scope"], base="main")
+
+    def test_bootstrap_is_extinguished_once_mandate_is_on_base(self):
+        # LOT-00A est sur la base : sa suppression sur la branche ne rouvre rien,
+        # le périmètre reste celui de la base.
+        self.init_git()
+        self.remove(MANDATE)
+        self.write("Makefile", "all:\n")
+        self.commit()
+        self.assertCode("SCO001", ["scope"], base="main")
+
+    def test_closed_lot_cannot_be_reused(self):
+        self.replace(MANDATE, "status: implementee", "status: cloturee\nclosed_date: 2026-12-16")
+        self.init_git()
+        self.write("docs/architecture/note.md", "# n\n")
+        self.commit()
+        self.assertCode("SCO003", ["scope"], base="main")
 
     def test_governance_branch_may_deposit_a_mandate(self):
         self.init_git("gouvernance-lot-01a")
@@ -1001,6 +1169,16 @@ class ConfigTests(RepoCase):
     def test_flow_style_unpinned_action(self):
         self.replace(WF, "      - name: Tests positifs", "      - {uses: actions/github-script@v7}\n      - name: Tests positifs")
         self.assertCode("CFG004", ["configs"])
+
+    def test_required_step_in_a_comment_does_not_count(self):
+        text = self.read(WF).replace("BEFORE: ${{ github.event.before }}", "BEFORE: x\n# BEFORE: ${{ github.event.before }}")
+        self.write(WF, text)
+        self.assertCode("CFG007", ["configs"])
+
+    def test_push_runs_are_never_cancelled(self):
+        text = self.read(WF).replace("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", "cancel-in-progress: true")
+        self.write(WF, text)
+        self.assertCode("CFG007", ["configs"])
 
     def test_main_workflow_must_run_the_checks(self):
         text = self.read(WF).replace("tools/governance/check.py --base", "tools/governance/check.py")

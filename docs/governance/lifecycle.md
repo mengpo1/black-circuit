@@ -108,3 +108,24 @@ LOT-00A seulement (`policy.json`, `scope.bootstrap_lots`) :
 
 Pour tout lot suivant, le mandat est accepté et fusionné sur `main` avant la
 production (SCO003).
+
+**Extinction de l'exception** (LOT-00A-R1, R4). L'exception ne s'applique
+que si la base ne contient **aucun** mandat. Elle s'éteint donc dès qu'un
+mandat, LOT-00A compris, figure sur `main` :
+
+- une fois LOT-00A fusionné, son périmètre est lu sur la base ; le modifier
+  dans une branche ne rouvre rien (LCK002, SCO001), le supprimer non plus
+  (LCK004, STA008, SCO001) ;
+- un LOT-00A ajouté à une base qui contient déjà un autre mandat est
+  refusé (SCO003) ;
+- un LOT-00A clos (`cloturee`) ne peut plus servir à produire (SCO003), et
+  une autre branche ne peut pas le reprendre (SCO005).
+
+Après la fusion, la branche `lot-00a-production-harness` peut encore
+produire sous LOT-00A tant que le mandat reste `acceptee` ou `implementee`
+sur `main`. C'est le chemin normal d'un lot, pas l'exception ; il se ferme
+à la clôture du lot.
+
+Chaque cas a un test (`ScopeTests`, `tests/test_checks.py`). L'entrée
+`bootstrap_lots` de `policy.json` pourra être retirée après la fusion de
+LOT-00A, par un lot qui touche au harnais.

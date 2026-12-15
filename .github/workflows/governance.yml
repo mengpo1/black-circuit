@@ -13,9 +13,12 @@ on:
 permissions:
   contents: read
 
+# Un run de push sur main n'est jamais annulé : chaque push est audité depuis
+# son propre commit précédent (LOT-00A-R1, A13-84). Seuls les runs de PR
+# obsolètes sont annulés.
 concurrency:
-  group: governance-${{ github.ref }}
-  cancel-in-progress: true
+  group: governance-${{ github.event_name }}-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || 'pr' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   checks:
@@ -38,13 +41,44 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
+      # Base des contrôles différentiels selon l'événement (LOT-00A-R1, R3) :
+      # - pull_request : la branche cible (origin/main) ;
+      # - push sur main : le commit précédent de main (github.event.before),
+      #   en mode audit ; une base absente (SHA nul : main supprimée puis
+      #   recréée), inaccessible ou non ancêtre est une erreur ;
+      # - workflow_dispatch : origin/main (sur main, contrôle non différentiel).
+      - name: Base des contrôles
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          audit=""
+          case "$EVENT" in
+            pull_request) base="origin/${BASE_REF:-main}" ;;
+            push)
+              if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+                echo "::error::push sans commit précédent (main recréée ?) : audit impossible"
+                exit 1
+              elif git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+                base="$BEFORE"; audit="--audit"
+              else
+                echo "::error::base $BEFORE inaccessible : historique de main réécrit ou incomplet"
+                exit 1
+              fi ;;
+            *) base="origin/main" ;;
+          esac
+          echo "GOV_BASE=$base" >> "$GITHUB_ENV"
+          echo "GOV_AUDIT=$audit" >> "$GITHUB_ENV"
+          echo "base des contrôles : $base $audit"
       - name: Tests positifs et négatifs du harnais
         run: python -m unittest discover -s tools/governance/tests -t tools/governance -v
       - name: Contrôles de gouvernance
         shell: bash
         run: |
           set +e
-          python tools/governance/check.py --base origin/main | tee "$RUNNER_TEMP/governance.txt"
+          python tools/governance/check.py --base "$GOV_BASE" $GOV_AUDIT | tee "$RUNNER_TEMP/governance.txt"
           status=${PIPESTATUS[0]}
           {
             echo "### Gouvernance (${{ matrix.os }}, Python ${{ matrix.python }})"
@@ -60,8 +94,8 @@ jobs:
         run: |
           set +e
           out="$RUNNER_TEMP/out"; mkdir -p "$out"
-          python tools/governance/check.py --base origin/main --json > "$out/run1.json"; s1=$?
-          python tools/governance/check.py --base origin/main --json > "$out/run2.json"; s2=$?
+          python tools/governance/check.py --base "$GOV_BASE" $GOV_AUDIT --json > "$out/run1.json"; s1=$?
+          python tools/governance/check.py --base "$GOV_BASE" $GOV_AUDIT --json > "$out/run2.json"; s2=$?
           set -e
           test "$s1" = "$s2"
           test "$s1" -le 1
