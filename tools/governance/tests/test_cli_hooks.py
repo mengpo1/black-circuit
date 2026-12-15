@@ -94,7 +94,11 @@ class HookTests(RepoCase):
                         "git push origin \\\nmain", "git push origin main>/dev/null", "/usr/bin/git push origin main",
                         "git --git-dir .git push origin main", "git push origin HEAD:heads/main",
                         "git push origin :lot-00a-x",
-                        "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'"):
+                        "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'",
+                        "git push origin 'refs/heads/*:refs/heads/*'", "bash -lc 'git push origin main'",
+                        "gh pr -R o/r merge 3", "gh pr ready 3 --undo=false", "git push --prune origin lot-00a-x",
+                        "git push origin lot-00a-x -o \"x #y\" main", "sh -c 'git push'",
+                        "eval 'git push --force origin x'"):
             with self.subTest(command):
                 self.assertEqual(2, self.bash(command))
 
@@ -104,9 +108,26 @@ class HookTests(RepoCase):
                         "git push origin feature/main-menu", "git fetch origin main",
                         "git -c push.negotiate=true push -u origin lot-00a-x",
                         "grep -- --no-verify docs/governance/production-rules.md", "gh pr ready 3 --undo",
-                        "git push origin lot-00a-x # pas main"):
+                        "git push origin lot-00a-x # pas main",
+                        "grep -rn \"git push origin main\" docs/", "git commit -m \"interdire le push direct sur main\"",
+                        "git stash push -m \"avant rebase sur main\"", "git log --grep=push main",
+                        "gh pr create --draft --body \"Aucun git push vers main (R12)\""):
             with self.subTest(command):
                 self.assertEqual(0, self.bash(command))
+
+    def test_bash_guard_resolves_head(self):
+        self.init_git()  # current branch: lot-00a-production-harness
+        payload = {"tool_name": "Bash", "cwd": str(self.root), "tool_input": {"command": "git push -u origin HEAD"}}
+        self.assertEqual(0, self.hook("guard_bash.py", payload))
+        self.git("checkout", "-q", "main")
+        self.assertEqual(2, self.hook("guard_bash.py", payload))
+
+    def test_bash_guard_is_linear(self):
+        import time
+        start = time.monotonic()
+        self.assertEqual(0, self.bash("echo " + "a1" * 50_000))
+        self.assertEqual(0, self.bash("git push " * 1000 + "origin lot-00a-x"))
+        self.assertLess(time.monotonic() - start, 5)
 
     def test_record_guard_blocks_frozen_change(self):
         self.assertEqual(2, self.edit(MANDATE, "FIN DU MANDAT", "FIN"))

@@ -37,9 +37,9 @@ Avec `--base`, une base introuvable est une erreur (BAS001) pour `statuses`,
 | Cohérence des statuts | `statuses` | STA001–STA011, DEC001–DEC002 (avertissements) |
 | Respect du périmètre des mandats | `scope` | SCO000–SCO007 |
 | Traçabilité des décisions | `traceability` | TRC001–TRC004 |
-| Détection des modifications de décisions acceptées | `lock` (+ `statuses` STA008) | LCK001–LCK006 |
+| Détection des modifications de décisions acceptées | `lock` (+ `statuses` STA008, STA011) | LCK001–LCK007 |
 | Présence des rapports de production | `reports` | RPT001–RPT004 |
-| Absence de secrets dans les livrables | `secrets` | SEC001–SEC003 |
+| Absence de secrets dans les livrables | `secrets` | SEC001–SEC004 |
 | Validation des configurations (mandat §9) | `configs` | CFG001–CFG007, HAR001 (avertissement) |
 | Base différentielle introuvable | `statuses`, `lock`, `scope` | BAS001 |
 
@@ -116,7 +116,9 @@ EXP citent leur lot ; ARB accepté porte sa `decision`.
 ### `lock`
 Chaque ADR, MEC, ARB, LOT décidé figure dans `accepted.lock.json` avec
 l'empreinte SHA-256 de son contenu figé (corps + champs hors cycle de vie).
-Une entrée verrouillée le reste quel que soit le statut ultérieur.
+Une entrée verrouillée le reste quel que soit le statut ultérieur ou le
+drapeau `protected` de son registre ; avec `--base`, une nouvelle entrée pour
+un enregistrement non décidé est refusée (LCK007).
 Avec `--base` : une empreinte existante ne disparaît jamais (LCK006) et ne
 change que si l'entrée consigne, dans `authorizations`, un ARB **au statut
 `acceptee`, décidé par le propriétaire, présent sur la base**, qui cite
@@ -156,13 +158,15 @@ branche du lot.
 
 ### `secrets`
 Noms de fichiers d'identifiants ; motifs connus (AWS, GitHub, Anthropic,
-OpenAI, Slack, Google, clés privées, URL avec identifiants) ; affectations de
+OpenAI, Slack, Google, clés privées, JWT, URL avec identifiants) ; affectations de
 forte entropie à une clé contenant `password`, `secret`, `token`, `api_key`…
 (avec préfixe ou suffixe, valeur citée ou non). Analyse les fichiers suivis
 et non suivis non ignorés ; UTF-16 avec BOM décodé ; chaînes imprimables
 extraites des fichiers binaires.
 Pour limiter les faux positifs, une valeur n'est retenue que si elle mêle
-lettres et chiffres et n'est ni une URL, ni un chemin, ni un nom qualifié.
+lettres et chiffres et n'est ni une URL, ni un chemin explicite (`/`, `./`,
+`../`, `~/`), ni un nom qualifié court (`Module.fonction`). Un nom de fichier
+non UTF-8 est une erreur (SEC004).
 **Limites** : détection par motifs : un secret de format inconnu, encodé
 (base64…), découpé, sans chiffre ou de faible entropie passe ; UTF-16 sans
 BOM et UTF-32 ne sont pas décodés ; l'historique git n'est pas analysé ;
@@ -194,8 +198,12 @@ contrôlées ; les images `container:` ne le sont pas.
 `.claude/hooks/guard_protected_records.py` refuse une modification du contenu
 figé d'une décision acceptée et toute édition manuelle du verrou ;
 `.claude/hooks/guard_bash.py` refuse fusion, sortie de brouillon, push sur
-`main`, push forcé, `--all`, `--mirror`, suppression distante, push sans
-branche explicite, `--no-verify`.
+`main` (y compris `HEAD` quand la branche courante est `main`), push forcé,
+`--all`, `--mirror`, `--prune`, suppression distante, motifs `*`, push sans
+branche explicite, `--no-verify` ; il lit la commande mot à mot (guillemets,
+commentaires, redirections, `bash -c`, `eval`, sous-shells) et ne refuse
+donc pas un texte qui ne fait que mentionner `git push origin main`.
+Non couverts : `$(which git)`, `git send-pack`, alias et scripts.
 **Limites** : ne s'appliquent qu'aux outils de Claude Code de ce dépôt ;
 reconnaissance par motifs, contournable (scripts, alias, variables) ; en cas
 d'erreur interne, le hook de décisions laisse passer. Ce sont des garde-fous :

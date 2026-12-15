@@ -167,9 +167,14 @@ class RegistryTests(RepoCase):
         self.write("docs/decisions/ADR-0001-copie.md", self.read("docs/decisions/ADR-0001-registry-format.md"))
         self.assertCode("REG005", ["registries"])
 
-    def test_reserved_identifier(self):
-        self.write("docs/mandates/LOT-00B-anticipe.md", self.read(MANDATE).replace("id: LOT-00A", "id: LOT-00B"))
-        self.assertCode("REG005", ["registries"])
+    def test_reserved_identifier_can_be_deposited_on_a_governance_branch(self):
+        # ANO-0017: LOT-00B is reserved for references, not forbidden as a record.
+        self.init_git("gouvernance-lot-00b")
+        self.write("docs/mandates/LOT-00B-x.md", record("LOT-00B", "proposition",
+                   "branch: lot-00b-x\nscope_allowed:\n  - docs/*\nscope_forbidden: []\n"))
+        self.replace("docs/mandates/README.md", "| [LOT-00A]", "| [LOT-00B](LOT-00B-x.md) | x | proposition |\n| [LOT-00A]")
+        self.commit()
+        self.assertClean(base="main", branch="gouvernance-lot-00b")
 
     def test_bad_identifier_format(self):
         self.write("docs/decisions/ADR-12-x.md", record("ADR-12", "proposition"))
@@ -385,6 +390,23 @@ class StatusTests(RepoCase):
         found = {f.code for f in self.run_checks(["statuses"], base="main")}
         self.assertIn("DEC001", found)
 
+    def test_side_statuses_are_flagged(self):
+        for status, extra in (("reportee", "reason: t\n"), ("abandonnee", "reason: t\n")):
+            with self.subTest(status):
+                self.setUp()
+                self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "proposition"))
+                self.init_git()
+                self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", status, extra))
+                self.commit()
+                found = {(f.code, f.path) for f in self.run_checks(["statuses"], base="main")}
+                self.assertIn(("DEC001", "docs/decisions/ADR-0009-x.md"), found)
+
+    def test_decider_switched_to_owner_is_flagged(self):
+        self.init_git("gouvernance-x")
+        self.replace("docs/anomalies/ANO-0012-ci-reproducibility-output.md", "decided_by: A01", f"decided_by: {OWNER}")
+        self.commit()
+        self.assertIn("DEC001", {f.code for f in self.run_checks(["statuses"], base="main")})
+
     def test_authorizes_change_is_flagged(self):
         self.write("docs/governance/arbitrages/ARB-0009-x.md", record("ARB-0009", "proposition", "authorizes: []\n"))
         self.init_git()
@@ -593,6 +615,14 @@ class LockTests(RepoCase):
         self.commit()
         self.assertCode("LCK003", ["lock"], base="main")
 
+    def test_locking_a_proposal_is_refused(self):
+        self.init_git()
+        data = json.loads(self.read(LOCK))
+        data["entries"]["ARB-0007"] = {"path": "docs/governance/arbitrages/ARB-0007-verifiable-acceptance.md", "sha256": "0" * 64}
+        self.write(LOCK, json.dumps(data))
+        self.commit()
+        self.assertCode("LCK007", ["lock"], base="main")
+
     def test_lock_entry_removed_against_base(self):
         self.init_git()
         self.write(LOCK, json.dumps({"version": 1, "entries": {}}))
@@ -743,6 +773,21 @@ class ScopeTests(RepoCase):
         self.commit()
         self.assertClean(["scope"], base="main", branch="gouvernance-lot-01a")
 
+    def test_governance_branch_accept_and_lock_is_clean(self):
+        import contextlib, io
+        from bcgov import cli
+        self.init_git("gouvernance-arb")
+        self.replace("docs/governance/arbitrages/ARB-0005-lot-00a-header.md", "status: proposition",
+                     f"status: acceptee\ndecided_by: {OWNER}\ndecision_date: 2026-12-16\ndecision: \"confirmé\"")
+        self.replace("docs/governance/arbitrages/README.md", "| Confirmation de l'en-tête du mandat LOT-00A | proposition |",
+                     "| Confirmation de l'en-tête du mandat LOT-00A | acceptee |")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(0, cli.main(["--root", str(self.root), "lock"]))
+        self.commit()
+        found = self.run_checks(base="main", branch="gouvernance-arb")
+        self.assertEqual([], [f.render() for f in found if f.severity == "error"])
+        self.assertIn("DEC001", {f.code for f in found})
+
     def test_governance_branch_cannot_touch_other_files(self):
         self.init_git("gouvernance-x")
         self.write("docs/architecture/note.md", "# n\n")
@@ -841,6 +886,31 @@ class SecretTests(RepoCase):
         self.write("docs/research/note-é.md", "cle = AKIA" + "Z7Q2" * 4 + "\n")
         found = {f.path for f in self.run_checks(["secrets"]) if f.code == "SEC002"}
         self.assertIn("docs/research/note-é.md:1", found)
+
+    def test_realistic_secrets_with_slash_or_dots(self):
+        aws = "wJalrXUtnFEMI" + "/K7MDENG/" + "bPxRfiCY" + "EXAMPLEKEY"
+        jwt = "eyJhbGciOiJIUzI1NiJ9" + "." + "eyJzdWIiOiIxMjM0NTY3ODkwIn0" + "." + "dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"
+        for line in (f"aws_secret_access_key = {aws}", f"Authorization: Bearer {jwt}", f"session_token = \"{jwt}\""):
+            with self.subTest(line[:30]):
+                self.write("tools/governance/x.txt", line + "\n")
+                self.assertCode("SEC002", ["secrets"])
+
+    def test_each_exclusion_alone(self):
+        for line in ("secret_dir = /var/lib/app/k8s2Xq9Zr7", "secret_dir = ./conf/k8s2Xq9Zr7Lm4",
+                     "token_cls = auth2.TokenFactory3x", "token_url = https://k8s2Xq9Zr7.example.org"):
+            with self.subTest(line):
+                self.write("tools/governance/x.txt", line + "\n")
+                self.assertClean(["secrets"])
+
+    def test_non_utf8_file_name(self):
+        import os
+        if os.name == "nt" or __import__("sys").platform == "darwin":
+            self.skipTest("noms non UTF-8 impossibles sur ce système de fichiers")
+        self.init_git()
+        name = os.path.join(os.fsencode(self.root), b"docs", b"research", b"note-\xe9.md")
+        with open(name, "wb") as fh:
+            fh.write(b"cle\n")
+        self.assertCode("SEC004", ["secrets"])
 
     def test_ordinary_identifiers_are_not_secrets(self):
         for line in ("token_url = https://auth.example.org/oauth2/token", 'SecretTrackName = "VallonNoirNocturne"',
@@ -949,6 +1019,15 @@ class ConfigTests(RepoCase):
     def test_word_permissions_in_a_script_is_not_a_declaration(self):
         self.replace(WF, "        run: python -m unittest", "        run: echo les permissions restent minimales && python -m unittest")
         self.assertClean(["configs"])
+
+    def test_fallback_on_unrecognized_permissions_key(self):
+        self.replace(WF, "  checks:\n", "  checks:\n    extra: {runs-on: x, permissions: write-all}\n")
+        self.assertCode("CFG002", ["configs"])
+
+    def test_local_action_outside_github_dir_must_pin(self):
+        self.write("tools/governance/ci/action.yml", "runs:\n  using: composite\n  steps:\n    - uses: some-org/x@main\n")
+        self.replace(WF, "      - name: Tests positifs", "      - uses: ./tools/governance/ci\n      - name: Tests positifs")
+        self.assertCode("CFG004", ["configs"])
 
     def test_composite_action_must_pin(self):
         self.write(".github/actions/setup/action.yml", "runs:\n  using: composite\n  steps:\n    - uses: some-org/x@main\n")

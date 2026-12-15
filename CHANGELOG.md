@@ -17,5 +17,5 @@ Format inspiré de *Keep a Changelog*. Une entrée par lot.
 - CI GitHub Actions en lecture seule sur Linux, macOS et Windows.
 - Note de cadrage du harnais de simulation H01 à H09 (proposition).
 - ADR-0001 à ADR-0003, ARB-0001 à ARB-0008, RSK-0001 à RSK-0004,
-  ANO-0001 à ANO-0016 (constats de relecture et de CI, corrigés).
+  ANO-0001 à ANO-0018 (constats de relecture et de CI, corrigés).
 - Job d'agrégation `governance` et contrôle sémantique des workflows (PyYAML, CI).

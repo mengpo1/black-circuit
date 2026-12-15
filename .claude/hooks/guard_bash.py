@@ -2,9 +2,10 @@
 """PreToolUse hook (Bash): refuse merges, pushes to main, forced, implicit or
 deleting pushes, and draft PRs marked ready (R03, R12).
 
-Two layers: (1) regular expressions on the raw command (line continuations
-joined), which also see commands nested in `bash -c`, `eval`, subshells;
-(2) a word-level reading of each `git ... push` to judge refspecs and options.
+Two layers: (1) a few linear regular expressions for `gh` merges and draft
+exits; (2) a word-level reading of each command segment (recursing into
+`bash -c`, `sh -c`, `eval`, subshells) to judge `git push` refspecs and options
+and `--no-verify`. `HEAD` is resolved to the current branch.
 Best effort: aliases, scripts or variables can still bypass it. It is a guard
 rail for honest mistakes, not a security boundary; branch protection on GitHub
 is the real control (ARB-0003). On an internal error the command is let through.
@@ -20,18 +21,29 @@ import sys
 MAIN_REF = r"(?:refs/heads/|heads/)?(?:main|master)"
 GIT = r"(?:[\w./~-]*/)?git\b"
 RAW_RULES = [
-    (rf"{GIT}[^;&|()\n]*\bpush\b[^;&|()\n]*[\s:+]{MAIN_REF}(?=$|[\s;&|)<>'\"])", "push vers main interdit (R12)"),
-    (r"\bgh\s+pr\s+merge\b", "fusion de PR interdite (R12)"),
-    (r"\bgh\s+pr\s+ready\b(?![^;&|\n]*--undo)", "seul le propriétaire sort une PR du brouillon (R03)"),
-    (r"\bgh\s+api\b.*/pulls/[0-9]+/merge\b", "fusion de PR interdite (R12)"),
-    (r"\bgh\s+api\b.*/merges\b", "fusion par l'API interdite (R12)"),
-    (r"\bgh\s+api\b.*\bauto_merge\b", "fusion automatique interdite (R12)"),
-    (r"\bgh\s+api\b.*/ready_for_review\b", "seul le propriétaire sort une PR du brouillon (R03)"),
+    (r"\bgh\s+(?:-R\s+\S+\s+)?pr\s+(?:-R\s+\S+\s+)?merge\b", "fusion de PR interdite (R12)"),
+    (r"\bgh\s+(?:-R\s+\S+\s+)?pr\s+(?:-R\s+\S+\s+)?ready\b(?![^;&|\n]*--undo(?:\s|$|=true))", "seul le propriétaire sort une PR du brouillon (R03)"),
+    (r"\bgh\s+api\b[^\n]*/pulls/[0-9]+/merge\b", "fusion de PR interdite (R12)"),
+    (r"\bgh\s+api\b[^\n]*/merges\b", "fusion par l'API interdite (R12)"),
+    (r"\bgh\s+api\b[^\n]*\bauto_merge\b", "fusion automatique interdite (R12)"),
+    (r"\bgh\s+api\b[^\n]*/ready_for_review\b", "seul le propriétaire sort une PR du brouillon (R03)"),
     (r"\b(?:mergePullRequest|enablePullRequestAutoMerge|markPullRequestReadyForReview)\b", "fusion ou sortie de brouillon par GraphQL interdite (R03, R12)"),
-    (rf"{GIT}[^;&|\n]*\b(?:commit|push|merge)\b[^;&|\n]*\s--no-verify\b", "contournement des vérifications interdit"),
 ]
 VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"}
-PROTECTED = {"main", "master", "HEAD"}
+PROTECTED = {"main", "master"}
+CURRENT_BRANCH: list[str] = []  # filled lazily by _current_branch()
+
+
+def _current_branch(cwd: str | None) -> str:
+    if not CURRENT_BRANCH:
+        import subprocess
+        try:
+            out = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=cwd or None,
+                                 capture_output=True, text=True, timeout=5).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            out = ""
+        CURRENT_BRANCH.append(out or "inconnue")
+    return CURRENT_BRANCH[0]
 
 
 def _short(ref: str) -> str:
@@ -41,7 +53,7 @@ def _short(ref: str) -> str:
     return ref
 
 
-def check_push(args: list[str]) -> str | None:
+def check_push(args: list[str], cwd: str | None = None) -> str | None:
     options = [a for a in args if a.startswith("-")]
     positional = [a for a in args if not a.startswith("-")]
     for opt in options:
@@ -58,44 +70,71 @@ def check_push(args: list[str]) -> str | None:
         if spec.startswith(":"):
             return f"suppression de branche distante '{spec}' interdite (R12)"
         dst = spec.split(":", 1)[1] if ":" in spec else spec
-        if _short(dst) in PROTECTED:
+        if "*" in dst:
+            return f"push par motif '{spec}' interdit (R12)"
+        target = _short(dst)
+        if target in ("HEAD", "@"):
+            target = _current_branch(cwd)
+            if target in ("HEAD", "inconnue"):
+                return "push de HEAD sans branche identifiable interdit (R12)"
+        if target in PROTECTED:
             return "push vers main interdit (R12)"
     return None
 
 
-def _words(segment: str) -> list[str]:
-    segment = re.sub(r"\d*[<>]+&?\S*", " ", segment)  # drop redirections
+OPERATORS = {";", "&&", "||", "|", "&", "(", ")", ";;", "|&", "\n"}
+
+
+def _segments(command: str) -> list[list[str]]:
+    """Quote-aware split into simple commands; redirections are dropped."""
+    lexer = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=";&|()<>")
+    lexer.whitespace_split = True
     try:
-        return shlex.split(segment)
+        tokens = list(lexer)
     except ValueError:
-        return segment.split()
+        tokens = command.split()
+    segments: list[list[str]] = [[]]
+    skip_next = False
+    for tok in tokens:
+        if skip_next:
+            skip_next = False
+            continue
+        if tok in OPERATORS:
+            segments.append([])
+        elif set(tok) <= set("<>&") :
+            skip_next = tok not in ("&",)
+        else:
+            segments[-1].append(tok)
+    return [seg for seg in segments if seg]
 
 
-def reason(command: str, depth: int = 0) -> str | None:
+def reason(command: str, depth: int = 0, cwd: str | None = None) -> str | None:
     command = command.replace("\\\n", " ")
-    command = re.sub(r"(^|\s)#[^\n]*", r"\1", command)  # shell comments
     for pattern, message in RAW_RULES:
         if re.search(pattern, command):
             return message
-    for segment in re.split(r"&&|\|\||[;|\n()`]|\$\(", command):
-        words = _words(segment)
+    for words in _segments(command.replace("$(", " ( ").replace("`", " ; ")):
         for i, word in enumerate(words):
-            if depth < 3 and word in ("bash", "sh", "zsh") and "-c" in words[i + 1:i + 3]:
-                inner = words[words.index("-c", i) + 1] if words.index("-c", i) + 1 < len(words) else ""
-                found = reason(inner, depth + 1)
-                if found:
-                    return found
+            base = word.rsplit("/", 1)[-1]
+            if depth < 3 and base in ("bash", "sh", "zsh", "dash"):
+                for j in range(i + 1, min(i + 4, len(words) - 1)):
+                    if re.fullmatch(r"-[a-z]*c[a-z]*", words[j]):
+                        found = reason(words[j + 1], depth + 1, cwd)
+                        if found:
+                            return found
             if depth < 3 and word == "eval":
-                found = reason(" ".join(words[i + 1:]), depth + 1)
+                found = reason(" ".join(words[i + 1:]), depth + 1, cwd)
                 if found:
                     return found
-            if word == "git" or word.endswith("/git"):
+            if base == "git":
                 rest = words[i + 1:]
                 while rest and rest[0].startswith("-"):
                     takes_value = rest[0] in VALUE_OPTIONS and "=" not in rest[0]
                     rest = rest[2:] if takes_value else rest[1:]
+                if rest and rest[0] in ("commit", "push", "merge") and "--no-verify" in rest:
+                    return "contournement des vérifications interdit"
                 if rest and rest[0] == "push":
-                    found = check_push(rest[1:])
+                    found = check_push(rest[1:], cwd)
                     if found:
                         return found
                 break
@@ -105,7 +144,7 @@ def reason(command: str, depth: int = 0) -> str | None:
 def main() -> int:
     try:
         payload = json.load(sys.stdin)
-        found = reason(payload.get("tool_input", {}).get("command", ""))
+        found = reason(payload.get("tool_input", {}).get("command", ""), cwd=payload.get("cwd"))
     except Exception as exc:  # noqa: BLE001 - a hook must never break the session
         print(f"guard_bash : contrôle non effectué ({exc})", file=sys.stderr)
         return 0

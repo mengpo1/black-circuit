@@ -66,7 +66,8 @@ lisible par un vrai parseur YAML comme par le harnais sans dépendance.
 ## Traçabilité
 
 - Tout identifiant cité dans un document Markdown doit exister (REF001), sauf
-  les identifiants réservés de `policy.json` (`LOT-00B`).
+  les identifiants réservés de `policy.json` (`LOT-00B`), qui peuvent être
+  cités avant d'exister puis créés normalement dans leur registre.
 - Les champs `refs`, `depends_on`, `authorizes`, `superseded_by` ne citent que
   des enregistrements existants (REF002).
 - Une ADR ou MEC décidée cite un LOT ou un ARB (TRC001) ; une MEC décidée cite

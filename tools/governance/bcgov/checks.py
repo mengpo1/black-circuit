@@ -231,8 +231,6 @@ def check_registries(ctx: Context) -> list[Finding]:
             out.append(Finding("REG005", rec.path, f"identifiant {rec.rid} déjà utilisé par {seen[rec.rid]}"))
         else:
             seen[rec.rid] = rec.path
-        if rec.rid in ctx.policy.get("reserved_ids", {}):
-            out.append(Finding("REG005", rec.path, f"identifiant {rec.rid} réservé : {ctx.policy['reserved_ids'][rec.rid]}"))
         fields = required + ctx.policy["registry_required_fields"].get(rec.prefix, [])
         for key in fields:
             if key not in rec.meta:
@@ -387,6 +385,9 @@ def check_statuses(ctx: Context) -> list[Finding]:
     for rid, new in sorted(records.items()):
         old = base.get(rid)
         if old is not None and old.status == new.status:
+            for key in ("decided_by", "validated_by"):
+                if new.str_field(key) == owner and old.str_field(key) != owner:
+                    out.append(Finding("DEC001", new.path, f"{rid} : {key} passé au propriétaire — à confirmer par le propriétaire avant fusion", WARNING))
             continue
         protected = pol["registries"][new.prefix].get("protected")
         flagged = (ctx.decided(new.status) or new.status in ("remplacee", "reportee", "abandonnee")) if protected \
@@ -495,6 +496,10 @@ def check_lock(ctx: Context) -> list[Finding]:
         return out + errors
     base_lock = _load_lock(ctx.git.show(ctx.base, LOCK_PATH)) or {}
     grants = owner_authorizations(ctx, ctx.base_records())
+    for rid in sorted(set(lock) - set(base_lock)):
+        rec = records.get(rid)
+        if rec is not None and not (ctx.decided(rec.status) or rec.status == "remplacee"):
+            out.append(Finding("LCK007", rec.path, f"{rid} verrouillé au statut '{rec.status}' : seul ce qui est décidé se verrouille"))
     for rid, old in sorted(base_lock.items()):
         new = lock.get(rid)
         if new is None:
@@ -672,6 +677,7 @@ SECRET_PATTERNS = [
     ("jeton Slack", re.compile(r"\bxox[abposr]-[A-Za-z0-9-]{10,}")),
     ("clé API Google", re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")),
     ("clé privée", re.compile(r"-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----")),
+    ("jeton JWT", re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}")),
     ("URL avec identifiants", re.compile(r"\b[a-z][a-z0-9+.-]*://[^/\s:@]+:[^/\s:@]{6,}@")),
 ]
 ASSIGN_RE = re.compile(
@@ -686,9 +692,14 @@ def _entropy(value: str) -> float:
 
 
 def _looks_secret(value: str) -> bool:
-    """High entropy, letters mixed with digits, and not a URL, a path or a
-    dotted name (token_url = https://..., res://..., Module.function)."""
-    if "://" in value or "/" in value or re.fullmatch(r"[A-Za-z_][\w]*(\.[A-Za-z_]\w*)+", value):
+    """High entropy, letters mixed with digits, and not a URL, an explicit path
+    or a short dotted name (token_url = https://..., res://..., /usr/...,
+    Module.function). Base64 values containing '/' are still examined."""
+    if "://" in value or value.startswith(("/", "./", "../", "~/")):
+        return False
+    parts = value.split(".")
+    if len(parts) in (2, 3) and all(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,40}", p) for p in parts) \
+            and not value.startswith("eyJ"):
         return False
     if not (re.search(r"[A-Za-z]", value) and re.search(r"[0-9]", value)):
         return False
@@ -713,6 +724,11 @@ def check_secrets(ctx: Context) -> list[Finding]:
         files = sorted(ctx.rel(p) for p in ctx.root.rglob("*") if p.is_file())
     for rel in files:
         if rel.split("/")[0] in cfg["skip_dirs"]:
+            continue
+        try:
+            rel.encode("utf-8")
+        except UnicodeEncodeError:
+            out.append(Finding("SEC004", rel.encode("utf-8", "replace").decode("utf-8"), "nom de fichier non UTF-8 : renommer le fichier"))
             continue
         path = ctx.root / rel
         if not path.is_file():
@@ -773,8 +789,17 @@ def check_configs(ctx: Context) -> list[Finding]:
         rel = ctx.rel(path)
         lines = (ctx.read(rel) or "").splitlines()
         out.extend(_check_workflow(rel, lines, wf))
-    adir = ctx.root / ".github" / "actions"
-    for path in sorted(list(adir.rglob("action.yml")) + list(adir.rglob("action.yaml"))) if adir.is_dir() else []:
+    local_actions: set = set()
+    if (ctx.root / ".github" / "actions").is_dir():
+        local_actions |= set((ctx.root / ".github" / "actions").rglob("action.y*ml"))
+    for path in files:
+        for ref in USES.findall(ctx.read(ctx.rel(path)) or ""):
+            if ref.startswith("./"):
+                for name in ("action.yml", "action.yaml"):
+                    candidate = ctx.root / ref[2:] / name
+                    if candidate.is_file():
+                        local_actions.add(candidate)
+    for path in sorted(local_actions):
         rel = ctx.rel(path)
         for i, line in enumerate((ctx.read(rel) or "").splitlines()):
             for ref in USES.findall(line.split(" #", 1)[0]):

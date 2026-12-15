@@ -93,7 +93,7 @@ class Git:
             )
         except (OSError, subprocess.CalledProcessError):
             return None
-        return out.stdout.decode("utf-8", errors="replace")
+        return out.stdout.decode("utf-8", errors="surrogateescape")
 
     def available(self) -> bool:
         return self._run("rev-parse", "--is-inside-work-tree") is not None

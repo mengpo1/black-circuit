@@ -21,3 +21,5 @@ relecture indépendante bloquants ou majeurs y sont enregistrés. Modèle : [ANO
 | [ANO-0014](ANO-0014-governance-flow.md) | Aucun chemin vert pour déposer un mandat ou accepter un arbitrage | majeur | implementee |
 | [ANO-0015](ANO-0015-non-ascii-paths.md) | Chemins non ASCII ignorés ou mal lus | majeur | implementee |
 | [ANO-0016](ANO-0016-guard-bash-regressions.md) | Régressions du hook guard_bash.py | majeur | implementee |
+| [ANO-0017](ANO-0017-reserved-lot-deposit.md) | Le mandat LOT-00B ne pouvait pas être déposé | majeur | implementee |
+| [ANO-0018](ANO-0018-secret-detection-regression.md) | Régression de la détection de secrets (exclusions trop larges) | majeur | implementee |

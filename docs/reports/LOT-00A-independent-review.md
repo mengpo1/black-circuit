@@ -104,10 +104,43 @@ DEC001 sur changement de statut et sur report, DEC002 sur `authorizes`,
 CFG002 de repli, RPT003 sur titre. La suppression de `_utf8_streams()` n'est
 détectable que sous Windows (job CI Windows).
 
-## Vérification ciblée des secondes corrections
+## Vérification ciblée des secondes corrections (commit `db7bc9d`)
+
+Troisième exécution d'A13 (`opus`, effort `max`, lecture seule ; 28 mutants
+sur le code ajouté). Tests : 197 réussis sous Python 3.13, 3.12 et 3.11.
+
+**Avis rendu : aucun bloquant ouvert ; deux majeurs ouverts (A13-33, A13-36).**
+
+| Constat | Verdict d'A13 |
+|---|---|
+| A13-22 | Corrigé |
+| A13-23 | Partiellement corrigé (dépôt de LOT-00B impossible, A13-33) |
+| A13-24 | Corrigé pour les noms UTF-8 (reste A13-38) |
+| A13-25 | Corrigé, avec régressions (A13-34, A13-35) |
+| A13-26 | Corrigé |
+| A13-27 | Partiellement corrigé (action locale hors `.github/actions`) |
+| A13-28 | Corrigé |
+| A13-29 | Partiellement corrigé (`decided_by` changé sans changement de statut) |
+| A13-30 | Corrigé, au prix d'une régression (A13-36) |
+| A13-31 | Partiellement corrigé (rapport de livraison périmé) |
+| A13-32 | Corrigé pour les trois points traités |
+
+Nouveaux constats :
+
+| ID | Niveau | Constat | Suite |
+|---|---|---|---|
+| A13-33 | Majeur | Le mandat LOT-00B (identifiant réservé) ne peut pas être déposé | [ANO-0017](../anomalies/ANO-0017-reserved-lot-deposit.md) |
+| A13-34 | Mineur | Hook : faux positifs sur un texte mentionnant `git push origin main`, `HEAD` toujours refusé, `--undo=false`, `#` entre guillemets | lecture mot à mot avec `shlex` (guillemets, commentaires, redirections), `HEAD` résolu, motifs `*` et `gh pr -R … merge` refusés |
+| A13-35 | Mineur | Hook : coût quadratique de la règle brute (92 s pour 100 Ko) | règle brute retirée ; test de performance |
+| A13-36 | Majeur | Régression de la détection de secrets (base64 avec `/`, JWT) | [ANO-0018](../anomalies/ANO-0018-secret-detection-regression.md) |
+| A13-37 | Mineur | Mutants survivants sur le code ajouté ; affirmation inexacte du rapport | tests ajoutés (DEC001 sur statuts latéraux, repli CFG002, gouvernance acceptation + verrou, exclusions de secrets une à une, `--prune`, couches du hook) ; rapport corrigé |
+| A13-38 | Mineur | Nom de fichier non UTF-8 non analysé, sans signal | SEC004 |
+| A13-39 | Observation | Une proposition peut être verrouillée ; ARB-0008 mis en œuvre avant décision | LCK007 ; ARB-0008 laissé au propriétaire |
+
+## Vérification finale
 
 À compléter par A13.
 
 ## Synthèse
 
-À compléter après la vérification ciblée.
+À compléter après la vérification finale.
