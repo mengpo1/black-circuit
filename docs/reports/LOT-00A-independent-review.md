@@ -258,4 +258,28 @@ reproduisent chaque forme signalée.
 
 ## Synthèse
 
-À compléter.
+A13 est intervenu huit fois, toujours comme sous-agent distinct en lecture
+seule (Opus 5.5, effort max) : une relecture complète, puis sept
+vérifications des corrections, de plus en plus ciblées.
+
+- **Bloquants ouverts : aucun.** Le seul bloquant (A13-01) est corrigé
+  depuis `81465d4` (ANO-0001).
+- **Majeurs ouverts : aucun.** Les majeurs, enregistrés en ANO-0001 à
+  ANO-0022, ont tous été corrigés et vérifiés par A13 au passage suivant. Le
+  dernier passage, sur `e1bbbbd`, n'a relevé aucun bloquant ni majeur.
+- **Restent ouverts, comme limites documentées ou arbitrages du
+  propriétaire :**
+  - A13-44 : faux positifs du contrôle de secrets. C'est un compromis
+    d'ANO-0018, à arbitrer par le propriétaire.
+  - A13-45 : une partie des mutants survivent encore sur le code ajouté.
+  - A13-35 et A13-36 : coût des règles `gh api` sur des commandes
+    géantes, et formes rares de jetons non détectées.
+  - Hook `guard_bash` : A13-70 (une substitution est jugée avec le
+    répertoire initial), A13-71 (script passé à un shell), A13-72
+    (`push.default`) et A13-83 (faux positif après un `cd` calculé).
+- **Non revérifié :** les compléments du commit `bbfc414` (A13-75 à
+  A13-83, tous mineurs ou observations) n'ont pas été revus par A13.
+  Chaque forme signalée y est reproduite par un test.
+
+Le hook `guard_bash` a concentré la plupart des constats. Ce n'est qu'un
+garde-fou : la protection de `main` (ARB-0003) et la CI font foi.
