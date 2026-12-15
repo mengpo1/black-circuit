@@ -29,6 +29,7 @@ scope_forbidden:
   - assets/*
   - tools/simulation/*
 report: docs/reports/LOT-00A-delivery-report.md
+review: docs/reports/LOT-00A-independent-review.md
 ---
 
 # LOT-00A — Gouvernance et harnais de production

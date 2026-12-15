@@ -3,7 +3,9 @@
 Vérifié le 2026-12-15 dans la documentation de Claude Code
 (<https://code.claude.com/docs/en/sub-agents> et
 <https://code.claude.com/docs/en/model-config>) et sur l'installation utilisée
-pour produire LOT-00A (Claude Code 2.1.347, API Anthropic).
+pour produire LOT-00A : `claude --version` affichait `2.1.347 (Claude Code)`
+(API Anthropic). Une autre installation npm, plus ancienne, existe sur la même
+machine ; seule la version ci-dessus a été utilisée.
 
 ## Alias retenus
 
@@ -35,7 +37,8 @@ mandat (Max, High, Medium) sont donc repris sans adaptation : `max`, `high`,
 - **Champs inconnus.** Claude Code ignore sans erreur un champ d'en-tête
   inconnu ou mal orthographié. Le contrôle `agents` compense en exigeant les
   champs attendus et leurs valeurs.
-- **Lecture seule de A13.** `disallowedTools: Edit, Write, NotebookEdit` et
+- **Lecture seule de A13.** `tools: Read, Grep, Glob, Bash` (liste blanche
+  vérifiée par AGT008), `disallowedTools: Edit, Write, MultiEdit, NotebookEdit` et
   `permissionMode: plan` retirent les outils d'écriture ; l'outil `Bash` reste
   disponible pour exécuter contrôles et tests. Une commande shell peut
   techniquement écrire : la lecture seule de A13 repose aussi sur sa consigne.

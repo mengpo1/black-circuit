@@ -9,6 +9,8 @@ to Claude. Any internal error lets the call through (exit 0) with a warning:
 the CI check `lock` remains the authority.
 """
 
+from __future__ import annotations
+
 import json
 import sys
 from pathlib import Path

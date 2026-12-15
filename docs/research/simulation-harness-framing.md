@@ -6,7 +6,9 @@
 > (R15) ; chaque choix technique fera l'objet d'une ADR dans le lot qui le
 > mettra en œuvre.
 
-Rédaction : A15 (simulation et télémétrie), relecture A01. Date : 2026-12-15.
+Rédaction : session de production du LOT-00A (rôles A01 et A14 ; le profil A15
+n'a pas été mobilisé). Date : 2026-12-15. À reprendre par A15 lorsqu'un mandat
+le mobilisera.
 
 ## 1. Pourquoi un harnais de simulation
 

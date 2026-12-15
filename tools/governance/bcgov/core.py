@@ -27,6 +27,7 @@ MUTABLE_FIELDS = {
     "superseded_by",
     "reason",
     "report",
+    "review",
 }
 
 

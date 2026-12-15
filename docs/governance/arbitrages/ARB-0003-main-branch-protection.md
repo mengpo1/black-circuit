@@ -1,28 +1,42 @@
 ---
 id: ARB-0003
-title: "Protection de la branche main et propriétaires de code"
+title: "Protection de main, identité des agents et sécurité GitHub"
 status: proposition
 date: 2026-12-15
 owner_role: A01
-refs: [LOT-00A, ADR-0003, RSK-0002]
+refs: [LOT-00A, ADR-0003, RSK-0001, RSK-0002, ANO-0009]
 authorizes: []
 ---
 
-# ARB-0003 — Protection de la branche main
+# ARB-0003 — Protection de main, identité des agents et sécurité GitHub
 
 ## Question
-Le harnais suppose que seul le propriétaire fusionne sur `main` (R12). Rien ne
-l'impose techniquement aujourd'hui. Faut-il activer la protection de branche ?
+Le harnais suppose que seul le propriétaire fusionne sur `main` (R12) et que
+ce qui est sur `main` a été relu par lui. Rien ne l'impose techniquement
+aujourd'hui. Toutes les garanties du verrou (ADR-0003) et des statuts en
+dépendent.
 
 ## Options
-1. Activer dans les paramètres GitHub une règle sur `main` : PR obligatoire,
-   revue d'un propriétaire de code (`.github/CODEOWNERS`), vérification
-   `governance` obligatoire, pas de force-push ni de suppression.
-2. Ne rien activer ; s'en remettre à la discipline (risque [RSK-0002](../risks/RSK-0002-harness-bypass.md)).
+1. Activer dans *Settings → Rules → Rulesets* une règle sur `main` :
+   - PR obligatoire, pas de push direct, pas de force-push ni de suppression ;
+   - vérification obligatoire : **`governance`** (job d'agrégation du
+     workflow `governance`, qui échoue si un job est en échec, annulé ou ignoré) ;
+   - revue obligatoire d'un propriétaire de code (`.github/CODEOWNERS`) ;
+   - aucun contournement accordé, sauf au propriétaire.
+   Et dans *Settings → Code security* : *secret scanning*, *push protection*,
+   *private vulnerability reporting* (promis par `SECURITY.md`).
+2. Option 1, plus une **identité GitHub dédiée aux agents** (compte machine ou
+   application sans droit de contournement). Aujourd'hui les agents poussent
+   avec les accès du propriétaire : la PR #1 est attribuée à son compte, il ne
+   peut donc pas l'approuver lui-même, et « seul le propriétaire fusionne »
+   n'est pas vérifiable par GitHub.
+3. Ne rien activer ; s'en remettre à la discipline (risque [RSK-0002](../risks/RSK-0002-harness-bypass.md)).
 
 ## Recommandation
-Option 1. Action manuelle du propriétaire dans *Settings → Rules* du dépôt ;
-aucun agent n'a ni ne doit avoir ce droit.
+Option 1 immédiatement (sans la revue obligatoire tant que l'option 2 n'est
+pas en place, sinon aucune PR d'agent ne pourrait être fusionnée), puis
+option 2 quand le rythme des lots le justifie. Ces réglages sont des actions
+manuelles du propriétaire ; aucun agent n'a ni ne doit avoir ce droit.
 
 ## Décision du propriétaire
 En attente.

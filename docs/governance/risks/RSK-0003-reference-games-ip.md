@@ -3,7 +3,7 @@ id: RSK-0003
 title: "Proximité excessive avec les jeux de référence"
 status: acceptee
 date: 2026-12-15
-owner_role: A02
+owner_role: A01
 decided_by: A01
 decision_date: 2026-12-15
 probability: moyen

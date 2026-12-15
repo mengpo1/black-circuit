@@ -4,7 +4,7 @@ description: "Relecteur indépendant, en lecture seule. Relit un lot après prod
 model: opus
 effort: max
 tools: Read, Grep, Glob, Bash
-disallowedTools: Edit, Write, NotebookEdit
+disallowedTools: Edit, Write, MultiEdit, NotebookEdit
 permissionMode: plan
 ---
 

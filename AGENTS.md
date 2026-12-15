@@ -41,7 +41,7 @@ jeu, de physique ou de client Godot n'existe ni ne doit être créé hors mandat
 | R14 | Pas de surarchitecture sans besoin démontré |
 | R15 | Une proposition n'est jamais une décision |
 | R16 | Relecture indépendante (A13, lecture seule) avant livraison |
-| R17 | Cinq agents actifs au plus par lot |
+| R17 | Cinq agents au plus actifs simultanément |
 
 Le texte complet fait foi : [production-rules.md](docs/governance/production-rules.md).
 
@@ -88,6 +88,6 @@ Détails : [team.md](docs/governance/team.md). Profils : `.claude/agents/`.
 
 ## Livraison d'un lot
 
-PR en brouillon vers `main`, rapport de livraison dans `docs/reports/`
-(sections exigées par le contrôle `reports`), relecture A13 jointe. Ne pas
+PR en brouillon vers `main`, rapport de livraison et rapport de relecture A13
+dans `docs/reports/`, déclarés dans le mandat (`report`, `review`). Ne pas
 fusionner. Ne pas commencer le lot suivant sans mandat.

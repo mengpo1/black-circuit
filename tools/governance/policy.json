@@ -11,6 +11,11 @@
     ".gitattributes",
     ".gitignore",
     ".github/CODEOWNERS",
+    ".github/workflows/governance.yml",
+    "tools/governance/check.py",
+    "tools/governance/policy.json",
+    "tools/governance/requirements-ci.txt",
+    "tools/governance/yaml_crosscheck.py",
     ".github/pull_request_template.md",
     ".claude/settings.json",
     "docs/README.md",
@@ -118,7 +123,8 @@
       "Critères de validation",
       "Escalade"
     ],
-    "write_tools": ["Edit", "Write", "NotebookEdit"],
+    "write_tools": ["Edit", "Write", "MultiEdit", "NotebookEdit"],
+    "readonly_allowed_tools": ["Read", "Grep", "Glob", "Bash"],
     "roster": [
       {"id": "A01", "name": "a01-directeur-technique", "role": "Directeur technique", "model": "opus", "effort": "max"},
       {"id": "A02", "name": "a02-game-designer", "role": "Game designer", "model": "opus", "effort": "high"},
@@ -147,8 +153,13 @@
   },
   "scope": {
     "branch_pattern": "^lot-([0-9]{2}[a-z])(-.*)?$",
+    "unscoped_branches": ["main"],
+    "bootstrap_lots": ["LOT-00A"],
     "always_forbidden": [
       "*.godot",
+      "*.gd",
+      "*.gdshader",
+      "*.gdextension",
       "*.cs",
       "*.csproj",
       "*.sln",
@@ -158,7 +169,7 @@
     ]
   },
   "secrets": {
-    "forbidden_names": [".env", "*.pem", "*.key", "*.p12", "*.pfx", "id_rsa", "id_ed25519", "*.keystore", "credentials.json"],
+    "forbidden_names": [".env", ".env.*", "*.pem", "*.key", "*.p12", "*.pfx", "id_rsa", "id_ed25519", "*.keystore", "credentials.json"],
     "skip_dirs": [".git"],
     "max_file_bytes": 2000000
   },
@@ -166,8 +177,15 @@
     "dir": ".github/workflows",
     "allowed_permissions": {"contents": "read"},
     "forbidden_triggers": ["pull_request_target", "workflow_run"],
-    "require_pinned_actions": true
+    "require_pinned_actions": true,
+    "main_workflow": ".github/workflows/governance.yml",
+    "required_steps": [
+      "tools/governance/check.py --base",
+      "unittest discover -s tools/governance/tests",
+      "tools/governance/yaml_crosscheck.py"
+    ]
   },
+  "harness_paths": ["tools/governance/*", ".github/*", ".claude/*", ".gitattributes"],
   "markdown": {
     "skip_dirs": [".git"]
   },

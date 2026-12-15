@@ -49,12 +49,14 @@ Champs selon le registre ou le statut :
 | `validated_by`, `validation_date` | `validee` et suivants (registres qui l'autorisent) | STA005 |
 | `reason` | `reportee`, `abandonnee` | STA002 |
 | `superseded_by` | `remplacee` | STA010 |
+| `supersedes` | décision qui en remplace une autre (facultatif) | REF002 |
+| `closed_date` | `cloturee` (facultatif) | — |
 | `depends_on` | décisions qui s'appuient sur d'autres | STA007 |
 | `authorizes` | ARB autorisant la modification d'une décision | LCK003 |
 | `decision` | ARB accepté : réponse du propriétaire | TRC004 |
 | `severity` | ANO : `bloquant`, `majeur`, `mineur`, `observation` | STA009 |
 | `probability`, `impact` | RSK : `faible`, `moyen`, `eleve` | STA009 |
-| `branch`, `scope_allowed`, `scope_forbidden`, `report` | LOT | SCO, RPT |
+| `branch`, `scope_allowed`, `scope_forbidden`, `report`, `review` | LOT | SCO, RPT |
 
 Format de l'en-tête : `cle: valeur`, `cle: "valeur citée"`, `cle: [a, b]` ou
 une liste à tirets indentée de deux espaces. Une valeur contenant `: ` ou ` #`

@@ -16,7 +16,9 @@ Il n'existe encore aucun code de jeu.
 
 ## Démarrer
 
-Prérequis : Python 3.10 ou plus récent (aucune dépendance).
+Prérequis : Python 3.10 ou plus récent (aucune dépendance) et git pour les
+contrôles différentiels (`--base`). Sous Windows, remplacer `python3` par
+`py -3` ou `python`.
 
 ```sh
 python3 tools/governance/check.py                       # contrôles de gouvernance

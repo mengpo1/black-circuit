@@ -16,8 +16,14 @@ Codes de sortie : `0` aucune erreur, `1` au moins une erreur, `2` usage invalide
 Sévérités : `error` (bloque), `warning` (à examiner), `info`.
 
 La configuration est dans [`policy.json`](../../tools/governance/policy.json).
-Chaque contrôle a au moins un test positif (le dépôt réel est propre) et un
-test négatif par code d'erreur (mutation ciblée d'une copie du dépôt).
+Chaque contrôle a au moins un test positif (le dépôt réel est propre) et des
+tests négatifs (mutation ciblée d'une copie du dépôt). Les codes surchargés
+(plusieurs situations sous un même code) ont un test par situation
+principale ; SCO006 (échec de `git diff`) n'a pas de test, faute de moyen
+simple de le provoquer.
+
+Avec `--base`, une base introuvable est une erreur (BAS001) pour `statuses`,
+`lock`, `scope` : les contrôles différentiels ne passent jamais en silence.
 
 ## Correspondance avec le mandat
 
@@ -28,13 +34,14 @@ test négatif par code d'erreur (mutation ciblée d'une copie du dépôt).
 | Présence des documents obligatoires | `documents` | DOC001–DOC003 |
 | Unicité des identifiants | `registries` | REG001–REG008 |
 | Validité des références croisées | `references` | REF001–REF003 |
-| Cohérence des statuts | `statuses` | STA001–STA010 |
+| Cohérence des statuts | `statuses` | STA001–STA011, DEC001–DEC002 (avertissements) |
 | Respect du périmètre des mandats | `scope` | SCO000–SCO006 |
 | Traçabilité des décisions | `traceability` | TRC001–TRC004 |
 | Détection des modifications de décisions acceptées | `lock` (+ `statuses` STA008) | LCK001–LCK006 |
-| Présence des rapports de production | `reports` | RPT001–RPT003 |
+| Présence des rapports de production | `reports` | RPT001–RPT004 |
 | Absence de secrets dans les livrables | `secrets` | SEC001–SEC003 |
-| Validation des configurations (mandat §9) | `configs` | CFG001–CFG006 |
+| Validation des configurations (mandat §9) | `configs` | CFG001–CFG007, HAR001 (avertissement) |
+| Base différentielle introuvable | `statuses`, `lock`, `scope` | BAS001 |
 
 ## Détail et limites
 
@@ -88,7 +95,12 @@ Statut autorisé pour le registre ; preuves exigées par statut (`decided_by`,
 `superseded_by`) ; acceptation par le propriétaire pour ADR, MEC, ARB, LOT ;
 pas de décision fondée sur une proposition ; sévérité et niveaux de risque.
 Avec `--base` : pas de régression de statut, statut terminal figé, pas de
-suppression d'un enregistrement décidé.
+suppression d'un enregistrement décidé ; report, abandon ou remplacement
+d'une décision d'un registre protégé seulement avec un ARB du propriétaire
+présent sur la base (STA011) ; chaque décision, validation, clôture, report
+ou abandon introduit par la PR est signalé (DEC001), ainsi que chaque ARB
+portant `authorizes` (DEC002). Ces signalements sont repris dans le résumé
+du job CI pour que le propriétaire les confirme.
 **Limites** : **le harnais ne peut pas prouver qu'un humain a écrit
 `decided_by: Jean-François`** ; seule la fusion par le propriétaire et la
 protection de `main` ([ARB-0003](../governance/arbitrages/ARB-0003-main-branch-protection.md))
@@ -104,8 +116,11 @@ EXP citent leur lot ; ARB accepté porte sa `decision`.
 ### `lock`
 Chaque ADR, MEC, ARB, LOT décidé figure dans `accepted.lock.json` avec
 l'empreinte SHA-256 de son contenu figé (corps + champs hors cycle de vie).
-Avec `--base` : une empreinte existante ne change, et ne disparaît, que si un
-ARB **accepté par le propriétaire sur la branche de base** l'autorise.
+Une entrée verrouillée le reste quel que soit le statut ultérieur.
+Avec `--base` : une empreinte existante ne disparaît jamais (LCK006) et ne
+change que si l'entrée consigne, dans `authorizations`, un ARB **au statut
+`acceptee`, décidé par le propriétaire, présent sur la base**, qui cite
+l'identifiant, et qui n'a pas déjà servi pour lui (LCK003).
 **Limites** : sans `--base`, un contributeur peut recalculer le verrou dans
 le même commit (le contrôle différentiel de la CI le détecte) ; l'autorisation
 repose, comme `statuses`, sur l'intégrité de `main`. Les fins de ligne sont
@@ -114,30 +129,37 @@ sont ignorés.
 
 ### `reports`
 Tout LOT `implementee` ou au-delà déclare un rapport existant, qui cite le
-lot et contient les quinze sections exigées par le mandat (§14).
-**Limites** : vérifie les titres, pas l'exactitude du contenu (SHA, résultats
-de CI) : c'est l'objet de la relecture et de la contre-expertise.
+lot dans son corps et contient les quinze sections exigées par le mandat
+(§14), chacune non vide ; il déclare aussi un rapport de relecture
+indépendante (`review`) non vide, avec une section de synthèse ou de bilan
+(RPT004).
+**Limites** : vérifie la présence de contenu, pas son exactitude (SHA,
+résultats de CI) : c'est l'objet de la relecture et de la contre-expertise.
 
 ### `scope`
-Avec `--base` : le lot actif est déduit de la branche (`lot-00a-…` →
-`LOT-00A`) ou de `--lot` ; il doit exister et être `acceptee` ou
-`implementee` ; la branche doit être celle du mandat ; chaque fichier modifié
+Avec `--base` : les extensions de jeu (`*.cs`, `*.gd`, `*.godot`, …) sont
+interdites sur toute branche ; le lot actif est déduit de la branche
+(`lot-00a-…` → `LOT-00A`) ou de `--lot`, une branche sans lot est une erreur
+sauf `main` (SCO004) ; le mandat est lu **sur la base**, pas dans la PR, et
+doit y être `acceptee` ou `implementee` (SCO003 ; exception d'amorçage pour
+LOT-00A) ; la branche doit être celle du mandat ; chaque fichier modifié
 (commis, non commis ou non suivi) doit correspondre à `scope_allowed` et à
-aucun motif de `scope_forbidden` ni des extensions de jeu interdites
-(`*.cs`, `*.godot`, …).
-**Limites** : motifs `fnmatch` (`*` traverse les `/`) ; une branche hors
-convention n'a pas de périmètre (avertissement SCO004) ; le contrôle ne voit
+aucun motif de `scope_forbidden`.
+**Limites** : motifs `fnmatch` (`*` traverse les `/`) ; le contrôle ne voit
 que des chemins, pas l'intention d'un changement (un fichier autorisé peut
 contenir du travail hors mandat) ; les fichiers ignorés par `.gitignore` ne
-sont pas vus.
+sont pas vus ; pendant l'amorçage, le périmètre de LOT-00A est celui de la
+branche du lot.
 
 ### `secrets`
 Noms de fichiers d'identifiants ; motifs connus (AWS, GitHub, Anthropic,
-OpenAI, Slack, Google, clés privées, URL avec identifiants) ; affectations
-`password|secret|token|api_key = "…"` de forte entropie. Analyse les fichiers
-suivis et non suivis non ignorés, hors binaires.
-**Limites** : détection par motifs : un secret de format inconnu, encodé,
-découpé ou de faible entropie passe ; l'historique git n'est pas analysé ;
+OpenAI, Slack, Google, clés privées, URL avec identifiants) ; affectations de
+forte entropie à une clé contenant `password`, `secret`, `token`, `api_key`…
+(avec préfixe ou suffixe, valeur citée ou non). Analyse les fichiers suivis
+et non suivis non ignorés ; UTF-16 avec BOM décodé ; chaînes imprimables
+extraites des fichiers binaires.
+**Limites** : détection par motifs : un secret de format inconnu, encodé
+(base64…), découpé ou de faible entropie passe ; l'historique git n'est pas analysé ;
 les fichiers de plus de 2 Mo sont signalés et non analysés. Recommandation :
 activer *secret scanning* et *push protection* sur GitHub.
 
@@ -145,18 +167,24 @@ activer *secret scanning* et *push protection* sur GitHub.
 `.claude/settings.json` et les JSON du harnais bien formés ; scripts de hooks
 présents ; règles `permissions.deny` présentes ; workflows avec bloc
 `permissions` racine limité à `contents: read`, permissions de job dans la
-même limite, déclencheurs `pull_request_target` et `workflow_run` interdits,
-actions épinglées sur un SHA complet.
-**Limites** : analyse ligne à ligne du YAML des workflows, pas un parseur
-YAML complet (la CI vérifie en plus que les YAML sont bien formés avec
-PyYAML) ; ne vérifie pas que le SHA épinglé correspond à une version saine.
+même limite, toute autre écriture de `permissions` refusée, déclencheurs
+`pull_request_target` et `workflow_run` interdits, actions épinglées sur un
+SHA complet (y compris en style `{uses: …}`) ; le workflow principal doit
+exécuter `check.py --base`, les tests et le contrôle YAML (CFG007). Avec
+`--base`, chaque fichier du harnais modifié est signalé (HAR001).
+**Limites** : l'analyse ligne à ligne reste une approximation du YAML ; la
+CI la double d'une analyse sémantique PyYAML (`yaml_crosscheck.py`), qui
+seule fait foi pour les workflows. Ne vérifie pas que le SHA épinglé
+correspond à une version saine. Une PR peut modifier le harnais lui-même :
+HAR001 le rend visible, seule la revue du propriétaire l'empêche.
 
 ## Hooks Claude Code
 
 `.claude/hooks/guard_protected_records.py` refuse une modification du contenu
 figé d'une décision acceptée et toute édition manuelle du verrou ;
-`.claude/hooks/guard_bash.py` refuse fusion, push sur `main`, push forcé,
-`--no-verify`.
+`.claude/hooks/guard_bash.py` refuse fusion, sortie de brouillon, push sur
+`main`, push forcé, `--all`, `--mirror`, suppression distante, push sans
+branche explicite, `--no-verify`.
 **Limites** : ne s'appliquent qu'aux outils de Claude Code de ce dépôt ;
 reconnaissance par motifs, contournable (scripts, alias, variables) ; en cas
 d'erreur interne, le hook de décisions laisse passer. Ce sont des garde-fous :
@@ -165,11 +193,15 @@ d'erreur interne, le hook de décisions laisse passer. Ce sont des garde-fous :
 ## Contrôle croisé YAML (CI)
 
 `tools/governance/yaml_crosscheck.py` vérifie avec PyYAML (épinglé par
-empreinte dans `requirements-ci.txt`) que chaque en-tête est lu à l'identique
-par un vrai parseur YAML, donc par Claude Code.
+empreinte dans `requirements-ci.txt` ; l'empreinte est celle du paquet pour
+Python 3.12 sous Linux x86_64, seul environnement où il est installé) que
+chaque en-tête est lu à l'identique par un vrai parseur YAML, donc par
+Claude Code, et contrôle la sémantique des workflows.
 
 ## Reproductibilité
 
-La sortie JSON est triée et sans horodatage. La CI exécute les contrôles deux
-fois par plateforme et compare les sorties, puis compare les sorties de
-Linux, macOS et Windows entre elles.
+La sortie (texte et JSON) est triée, sans horodatage, en UTF-8 avec fins de
+ligne LF sur toutes les plateformes. La CI exécute les contrôles deux fois
+par plateforme (sorties écrites hors du dépôt), compare sorties et codes de
+retour, puis compare les sorties de Linux, macOS et Windows entre elles. Le
+job `governance` agrège tous les résultats.

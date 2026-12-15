@@ -131,11 +131,13 @@ def check_agents(ctx: Context) -> list[Finding]:
             tools = _split_tools(meta.get("tools"))
             denied = set(_split_tools(meta.get("disallowedTools")))
             missing = [t for t in cfg["write_tools"] if t not in denied]
-            granted = [t for t in cfg["write_tools"] if t in tools]
+            granted = [t for t in tools if t not in cfg["readonly_allowed_tools"]]
+            if not tools:
+                out.append(Finding("AGT008", rel, "profil en lecture seule : liste 'tools' explicite obligatoire"))
             if missing:
                 out.append(Finding("AGT008", rel, f"profil en lecture seule : disallowedTools doit contenir {', '.join(missing)}"))
             if granted:
-                out.append(Finding("AGT008", rel, f"profil en lecture seule : outils d'écriture accordés ({', '.join(granted)})"))
+                out.append(Finding("AGT008", rel, f"profil en lecture seule : outils hors liste blanche ({', '.join(granted)})"))
             if meta.get("permissionMode") != "plan":
                 out.append(Finding("AGT008", rel, "profil en lecture seule : permissionMode doit valoir 'plan'"))
     for name, entry in sorted(roster.items()):
@@ -351,25 +353,50 @@ def check_statuses(ctx: Context) -> list[Finding]:
             for key in ("probability", "impact"):
                 if rec.str_field(key) not in pol["levels"]:
                     out.append(Finding("STA009", rec.path, f"{key} invalide ({', '.join(pol['levels'])})"))
-    base = ctx.base_records()
-    if base is not None:
-        terminal = set(pol["statuses"]["terminal"])
-        for rid, old in sorted(base.items()):
-            new = records.get(rid)
-            if new is None:
-                if ctx.decided(old.status) or old.status in terminal:
-                    out.append(Finding("STA008", old.path, f"{rid} ({old.status}) supprimé : un enregistrement décidé ne se supprime pas"))
-                continue
-            if old.status == new.status:
-                continue
-            if old.status in terminal:
-                out.append(Finding("STA008", new.path, f"{rid} : statut terminal '{old.status}' modifié en '{new.status}'"))
-                continue
-            o, n = ctx.status_rank(old.status), ctx.status_rank(new.status)
-            if o is not None and n is not None and n < o:
-                out.append(Finding("STA008", new.path, f"{rid} : régression de statut '{old.status}' → '{new.status}'"))
-            if old.status == "reportee" and new.status not in ("proposition", "etude", "abandonnee"):
-                out.append(Finding("STA008", new.path, f"{rid} : un enregistrement reporté reprend en 'proposition' ou 'etude'"))
+    if not ctx.base:
+        return out
+    errors = base_error(ctx, "statuses")
+    if errors:
+        return out + errors
+    base = ctx.base_records() or {}
+    terminal = set(pol["statuses"]["terminal"])
+    grants = owner_authorizations(ctx, base)
+    granted = set().union(*grants.values()) if grants else set()
+    for rid, old in sorted(base.items()):
+        new = records.get(rid)
+        if new is None:
+            if ctx.decided(old.status) or old.status in terminal:
+                out.append(Finding("STA008", old.path, f"{rid} ({old.status}) supprimé : un enregistrement décidé ne se supprime pas"))
+            continue
+        if old.status == new.status:
+            continue
+        if old.status in terminal:
+            out.append(Finding("STA008", new.path, f"{rid} : statut terminal '{old.status}' modifié en '{new.status}'"))
+            continue
+        o, n = ctx.status_rank(old.status), ctx.status_rank(new.status)
+        if o is not None and n is not None and n < o:
+            out.append(Finding("STA008", new.path, f"{rid} : régression de statut '{old.status}' -> '{new.status}'"))
+        if old.status == "reportee" and new.status not in ("proposition", "etude", "abandonnee"):
+            out.append(Finding("STA008", new.path, f"{rid} : un enregistrement reporté reprend en 'proposition' ou 'etude'"))
+        protected = pol["registries"][new.prefix].get("protected")
+        if (protected and (ctx.decided(old.status)) and new.status in ("reportee", "abandonnee", "remplacee")
+                and rid not in granted):
+            out.append(Finding("STA011", new.path, f"{rid} : '{old.status}' -> '{new.status}' exige un ARB accepté par le propriétaire sur la base"))
+    # Decisions made in this change are listed for the owner's review (R05, R15).
+    for rid, new in sorted(records.items()):
+        if not pol["registries"][new.prefix].get("protected"):
+            continue
+        old = base.get(rid)
+        if old is not None and old.status == new.status:
+            continue
+        if ctx.decided(new.status) or new.status in ("remplacee", "reportee", "abandonnee"):
+            before = old.status if old else "nouveau"
+            out.append(Finding("DEC001", new.path, f"{rid} : {before} -> {new.status} — à confirmer par le propriétaire avant fusion", WARNING))
+    for rid, new in sorted(records.items()):
+        if new.prefix == "ARB" and new.list_field("authorizes"):
+            old = base.get(rid)
+            if old is None or old.list_field("authorizes") != new.list_field("authorizes") or old.status != new.status:
+                out.append(Finding("DEC002", new.path, f"{rid} autorise la modification de {', '.join(new.list_field('authorizes'))} — à confirmer par le propriétaire", WARNING))
     return out
 
 
@@ -396,7 +423,7 @@ def check_traceability(ctx: Context) -> list[Finding]:
 # --------------------------------------------------------------------------
 # LCK — accepted records are immutable
 # --------------------------------------------------------------------------
-def _load_lock(text: str | None) -> dict[str, dict[str, str]] | None:
+def _load_lock(text: str | None) -> dict[str, dict] | None:
     if text is None:
         return None
     try:
@@ -407,27 +434,41 @@ def _load_lock(text: str | None) -> dict[str, dict[str, str]] | None:
     return entries if isinstance(entries, dict) else None
 
 
-def protected_records(ctx: Context) -> list[Record]:
+def protected_records(ctx: Context, previous: dict | None = None) -> list[Record]:
+    """Records of protected registries that are decided, or that were locked
+    once (a locked record stays locked whatever its later status)."""
+    previous = previous or {}
     return [r for r in ctx.records()
             if ctx.policy["registries"][r.prefix].get("protected")
-            and (ctx.decided(r.status) or r.status in ("remplacee",))]
+            and (ctx.decided(r.status) or r.status == "remplacee" or r.rid in previous)]
 
 
-def compute_lock(ctx: Context) -> dict[str, dict[str, str]]:
-    return {r.rid: {"path": r.path, "sha256": frozen_digest(r.meta, r.body)}
-            for r in sorted(protected_records(ctx), key=lambda r: r.rid)}
+def compute_lock(ctx: Context, previous: dict | None = None) -> dict[str, dict]:
+    previous = previous or {}
+    result: dict[str, dict] = {}
+    for r in sorted(protected_records(ctx, previous), key=lambda r: r.rid):
+        entry: dict = {"path": r.path, "sha256": frozen_digest(r.meta, r.body)}
+        history = previous.get(r.rid, {}).get("authorizations")
+        if history:
+            entry["authorizations"] = list(history)
+        result[r.rid] = entry
+    return result
 
 
-def authorized_changes(ctx: Context, base_records: dict[str, Record] | None) -> set[str]:
-    """IDs whose frozen content may change: listed in 'authorizes' of an ARB that
-    was already accepted (by the owner) at the merge base."""
-    if base_records is None:
-        return set()
-    allowed: set[str] = set()
-    for rec in base_records.values():
-        if rec.prefix == "ARB" and ctx.decided(rec.status) and rec.str_field("decided_by") == ctx.policy["owner"]:
-            allowed.update(rec.list_field("authorizes"))
-    return allowed
+def owner_authorizations(ctx: Context, records: dict[str, Record] | None) -> dict[str, set[str]]:
+    """ARB id -> IDs it authorizes, for ARBs at status 'acceptee' decided by the owner."""
+    result: dict[str, set[str]] = {}
+    for rec in (records or {}).values():
+        if (rec.prefix == "ARB" and rec.status == "acceptee"
+                and rec.str_field("decided_by") == ctx.policy["owner"]):
+            result[rec.rid] = set(rec.list_field("authorizes"))
+    return result
+
+
+def base_error(ctx: Context, check: str) -> list[Finding]:
+    if ctx.base and ctx.git.merge_base(ctx.base) is None:
+        return [Finding("BAS001", "", f"{check} : base '{ctx.base}' introuvable, contrôles différentiels impossibles")]
+    return []
 
 
 def check_lock(ctx: Context) -> list[Finding]:
@@ -435,30 +476,64 @@ def check_lock(ctx: Context) -> list[Finding]:
     lock = _load_lock(ctx.read(LOCK_PATH))
     if lock is None:
         return [Finding("LCK005", LOCK_PATH, "fichier de verrou absent ou invalide")]
-    current = compute_lock(ctx)
+    records = ctx.record_map()
+    current = compute_lock(ctx, lock)
     for rid, entry in sorted(current.items()):
         if rid not in lock:
             out.append(Finding("LCK001", entry["path"], f"{rid} décidé mais absent du verrou (python3 tools/governance/check.py lock)"))
         elif lock[rid].get("sha256") != entry["sha256"]:
             out.append(Finding("LCK002", entry["path"], f"{rid} : contenu figé modifié depuis son acceptation"))
-    for rid in sorted(set(lock) - set(current)):
-        out.append(Finding("LCK004", LOCK_PATH, f"entrée {rid} sans enregistrement décidé correspondant"))
-    if ctx.base:
-        base_lock = _load_lock(ctx.git.show(ctx.base, LOCK_PATH))
-        if base_lock is None:
-            base_lock = {}
-        allowed = authorized_changes(ctx, ctx.base_records())
-        for rid, entry in sorted(base_lock.items()):
-            if rid not in lock:
-                out.append(Finding("LCK006", LOCK_PATH, f"entrée {rid} retirée du verrou"))
-            elif lock[rid].get("sha256") != entry.get("sha256") and rid not in allowed:
-                out.append(Finding("LCK003", LOCK_PATH, f"{rid} : décision acceptée modifiée sans arbitrage ARB accepté sur la branche de base"))
+    for rid in sorted(set(lock) - set(records)):
+        out.append(Finding("LCK004", LOCK_PATH, f"entrée {rid} sans enregistrement correspondant"))
+    if not ctx.base:
+        return out
+    errors = base_error(ctx, "lock")
+    if errors:
+        return out + errors
+    base_lock = _load_lock(ctx.git.show(ctx.base, LOCK_PATH)) or {}
+    grants = owner_authorizations(ctx, ctx.base_records())
+    for rid, old in sorted(base_lock.items()):
+        new = lock.get(rid)
+        if new is None:
+            out.append(Finding("LCK006", LOCK_PATH, f"entrée {rid} retirée du verrou"))
+            continue
+        old_hist = list(old.get("authorizations", []))
+        new_hist = list(new.get("authorizations", []))
+        if new.get("sha256") == old.get("sha256"):
+            if new_hist != old_hist:
+                out.append(Finding("LCK003", LOCK_PATH, f"{rid} : historique d'autorisations modifié sans changement de contenu"))
+            continue
+        used = new_hist[len(old_hist):] if new_hist[:len(old_hist)] == old_hist else None
+        if used is None or len(used) != 1:
+            out.append(Finding("LCK003", LOCK_PATH, f"{rid} : décision acceptée modifiée sans autorisation consignée (lock --authorize ARB-XXXX)"))
+            continue
+        arb = used[0]
+        if arb not in grants:
+            out.append(Finding("LCK003", LOCK_PATH, f"{rid} : {arb} n'est pas un arbitrage 'acceptee' par le propriétaire sur la branche de base"))
+        elif rid not in grants[arb]:
+            out.append(Finding("LCK003", LOCK_PATH, f"{rid} : {arb} n'autorise pas cet enregistrement"))
+        elif arb in old_hist:
+            out.append(Finding("LCK003", LOCK_PATH, f"{rid} : {arb} a déjà servi ; une autorisation ne vaut que pour une modification"))
     return out
 
 
 # --------------------------------------------------------------------------
 # RPT — production reports
 # --------------------------------------------------------------------------
+def _sections(text: str) -> dict[str, str]:
+    """Heading (lower case, numbering removed) -> section body."""
+    result: dict[str, str] = {}
+    current = None
+    for line in text.splitlines():
+        m = re.match(r"^##+ +(?:[0-9]+\.\s*)?(.+)$", line)
+        if m:
+            current = m.group(1).strip().lower()
+            result.setdefault(current, "")
+        elif current is not None:
+            result[current] += line + "\n"
+    return result
+
+
 def check_reports(ctx: Context) -> list[Finding]:
     out: list[Finding] = []
     impl = ctx.status_rank("implementee")
@@ -471,17 +546,25 @@ def check_reports(ctx: Context) -> list[Finding]:
         report = rec.str_field("report")
         if not report:
             out.append(Finding("RPT001", rec.path, f"lot '{rec.status}' sans champ 'report'"))
-            continue
-        text = ctx.read(report)
-        if text is None:
-            out.append(Finding("RPT001", rec.path, f"rapport {report} introuvable"))
-            continue
-        headings = [h.strip().lower() for h in re.findall(r"^##+ +(?:[0-9]+\.\s*)?(.+)$", text, re.M)]
-        for section in ctx.policy["report_required_sections"]:
-            if not any(h.startswith(section.lower()) for h in headings):
-                out.append(Finding("RPT002", report, f"section '{section}' absente du rapport"))
-        if rec.rid not in text:
-            out.append(Finding("RPT003", report, f"le rapport ne cite pas {rec.rid}"))
+        else:
+            text = ctx.read(report)
+            if text is None:
+                out.append(Finding("RPT001", rec.path, f"rapport {report} introuvable"))
+            else:
+                sections = _sections(text)
+                for section in ctx.policy["report_required_sections"]:
+                    found = [body for h, body in sections.items() if h.startswith(section.lower())]
+                    if not found:
+                        out.append(Finding("RPT002", report, f"section '{section}' absente du rapport"))
+                    elif not re.sub(r"<!--.*?-->", "", found[0], flags=re.S).strip():
+                        out.append(Finding("RPT002", report, f"section '{section}' vide"))
+                if rec.rid not in re.sub(r"^#.*$", "", text, flags=re.M):
+                    out.append(Finding("RPT003", report, f"le corps du rapport ne cite pas {rec.rid}"))
+        review = rec.str_field("review")
+        if not review or not (ctx.read(review) or "").strip():
+            out.append(Finding("RPT004", rec.path, "lot livré sans rapport de relecture indépendante (champ 'review', R16)"))
+        elif not re.search(r"(?im)^##+ .*(synth[eè]se|bilan)", ctx.read(review) or ""):
+            out.append(Finding("RPT004", review, "rapport de relecture sans section de synthèse ou de bilan"))
     return out
 
 
@@ -489,8 +572,15 @@ def check_reports(ctx: Context) -> list[Finding]:
 # SCO — mandate scope (changed files must stay inside the active lot)
 # --------------------------------------------------------------------------
 def _match(rel: str, patterns: list[str]) -> bool:
-    return any(fnmatch.fnmatchcase(rel, p) or fnmatch.fnmatchcase(PurePosixPath(rel).name, p)
-               if "/" not in p else fnmatch.fnmatchcase(rel, p) for p in patterns)
+    """A pattern with '/' matches the whole path; without, it matches the path or the file name."""
+    name = PurePosixPath(rel).name
+    for p in patterns:
+        if "/" in p:
+            if fnmatch.fnmatchcase(rel, p):
+                return True
+        elif fnmatch.fnmatchcase(rel, p) or fnmatch.fnmatchcase(name, p):
+            return True
+    return False
 
 
 def resolve_lot(ctx: Context) -> str | None:
@@ -505,23 +595,41 @@ def resolve_lot(ctx: Context) -> str | None:
 def check_scope(ctx: Context) -> list[Finding]:
     if not ctx.base:
         return [Finding("SCO000", "", "contrôle de périmètre ignoré : aucune référence --base", INFO)]
-    lot_id = resolve_lot(ctx)
-    if lot_id is None:
-        return [Finding("SCO004", "", f"branche '{ctx.branch}' sans lot identifiable : périmètre non contrôlé", WARNING)]
-    lot = ctx.record_map().get(lot_id)
-    if lot is None or lot.prefix != "LOT":
-        return [Finding("SCO003", "", f"lot {lot_id} absent du registre des mandats")]
+    errors = base_error(ctx, "scope")
+    if errors:
+        return errors
     out: list[Finding] = []
-    if lot.status not in ("acceptee", "implementee"):
-        out.append(Finding("SCO003", lot.path, f"lot {lot_id} au statut '{lot.status}' : production non autorisée"))
-    if ctx.branch and lot.str_field("branch") and lot.str_field("branch") != ctx.branch:
-        out.append(Finding("SCO005", lot.path, f"branche '{ctx.branch}' différente de la branche du mandat '{lot.str_field('branch')}'"))
     changed = ctx.git.changed_files(ctx.base)
     if changed is None:
-        return out + [Finding("SCO006", "", f"impossible de calculer les fichiers modifiés depuis {ctx.base}")]
-    allowed = lot.list_field("scope_allowed")
-    forbidden = lot.list_field("scope_forbidden") + ctx.policy["scope"]["always_forbidden"]
+        return [Finding("SCO006", "", f"impossible de calculer les fichiers modifiés depuis {ctx.base}")]
+    always = ctx.policy["scope"]["always_forbidden"]
     for rel in changed:
+        if _match(rel, always):
+            out.append(Finding("SCO002", rel, "fichier de jeu interdit tant qu'aucun mandat ne l'ouvre"))
+    lot_id = resolve_lot(ctx)
+    if lot_id is None:
+        if ctx.branch in ctx.policy["scope"].get("unscoped_branches", []):
+            return out + [Finding("SCO004", "", f"branche '{ctx.branch}' : pas de lot, périmètre non contrôlé", INFO)]
+        return out + [Finding("SCO004", "", f"branche '{ctx.branch}' sans lot identifiable : toute production passe par une branche de lot (R01)")]
+    base_lot = (ctx.base_records() or {}).get(lot_id)
+    lot = base_lot
+    if lot is None:
+        if lot_id not in ctx.policy["scope"].get("bootstrap_lots", []):
+            return out + [Finding("SCO003", "", f"lot {lot_id} absent du registre des mandats sur la base : un mandat est accepté et fusionné avant sa production")]
+        lot = ctx.record_map().get(lot_id)
+        if lot is None or lot.prefix != "LOT":
+            return out + [Finding("SCO003", "", f"lot {lot_id} absent du registre des mandats")]
+    current = ctx.record_map().get(lot_id)
+    status = current.status if current is not None else lot.status
+    if status not in ("acceptee", "implementee"):
+        out.append(Finding("SCO003", lot.path, f"lot {lot_id} au statut '{status}' : production non autorisée"))
+    if ctx.branch and lot.str_field("branch") and lot.str_field("branch") != ctx.branch:
+        out.append(Finding("SCO005", lot.path, f"branche '{ctx.branch}' différente de la branche du mandat '{lot.str_field('branch')}'"))
+    allowed = lot.list_field("scope_allowed")
+    forbidden = lot.list_field("scope_forbidden")
+    for rel in changed:
+        if _match(rel, always):
+            continue
         if _match(rel, forbidden):
             out.append(Finding("SCO002", rel, f"chemin interdit par le mandat {lot_id}"))
         elif not _match(rel, allowed):
@@ -543,12 +651,25 @@ SECRET_PATTERNS = [
     ("clé privée", re.compile(r"-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----")),
     ("URL avec identifiants", re.compile(r"\b[a-z][a-z0-9+.-]*://[^/\s:@]+:[^/\s:@]{6,}@")),
 ]
-ASSIGN_RE = re.compile(r"(?i)\b(?:password|passwd|secret|token|api[_-]?key|access[_-]?key)\b\s*[:=]\s*[\"']([^\"'\s]{16,})[\"']")
+ASSIGN_RE = re.compile(
+    r"(?i)\b[a-z0-9_.-]*(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)[a-z0-9_]*"
+    r"[\"']?\s*[:=]\s*[\"']?([^\"'\s,;()]{16,})")
+PRINTABLE_RUN = re.compile(rb"[\x20-\x7e]{8,}")
 
 
 def _entropy(value: str) -> float:
     counts = Counter(value)
     return -sum(c / len(value) * math.log2(c / len(value)) for c in counts.values())
+
+
+def _decode_for_scan(data: bytes) -> str:
+    """Text to scan: UTF-16 with BOM is decoded; other files containing NUL bytes
+    (binaries) are reduced to their printable ASCII runs, like `strings`."""
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return data.decode("utf-16", errors="replace")
+    if b"\0" in data:
+        return "\n".join(run.decode("ascii") for run in PRINTABLE_RUN.findall(data))
+    return data.decode("utf-8", errors="replace")
 
 
 def check_secrets(ctx: Context) -> list[Finding]:
@@ -572,9 +693,7 @@ def check_secrets(ctx: Context) -> list[Finding]:
             data = path.read_bytes()
         except OSError:
             continue
-        if b"\0" in data:
-            continue
-        text = data.decode("utf-8", errors="replace")
+        text = _decode_for_scan(data)
         for lineno, line in enumerate(text.splitlines(), start=1):
             for label, pattern in SECRET_PATTERNS:
                 if pattern.search(line):
@@ -621,47 +740,65 @@ def check_configs(ctx: Context) -> list[Finding]:
         rel = ctx.rel(path)
         lines = (ctx.read(rel) or "").splitlines()
         out.extend(_check_workflow(rel, lines, wf))
+    main_wf = ctx.read(wf["main_workflow"]) or ""
+    for needle in wf["required_steps"]:
+        if needle not in main_wf:
+            out.append(Finding("CFG007", wf["main_workflow"], f"le workflow principal doit exécuter '{needle}'"))
+    if ctx.base and not base_error(ctx, "configs"):
+        changed = ctx.git.changed_files(ctx.base) or []
+        harness = [r for r in changed if _match(r, ctx.policy["harness_paths"])]
+        for rel in harness:
+            out.append(Finding("HAR001", rel, "fichier du harnais modifié : à signaler dans la PR et le rapport (RSK-0002)", WARNING))
     return out
 
 
+PERM_KEY = re.compile(r"""^(\s*)(?:-\s*)?["']?permissions["']?\s*:\s*(.*)$""")
+PERM_ITEM = re.compile(r"""^\s*["']?([a-z-]+)["']?\s*:\s*["']?([a-z-]+)["']?\s*$""")
+USES = re.compile(r"""["']?\buses["']?\s*:\s*["']?([^\s,}"']+)""")
+
+
 def _check_workflow(rel: str, lines: list[str], wf: dict) -> list[Finding]:
+    """Line-based reading of a workflow. Any syntax variant it cannot classify for
+    'permissions' is an error rather than a silent pass; CI adds a semantic check
+    with a real YAML parser (yaml_crosscheck.py)."""
     out: list[Finding] = []
     top_perm = False
     for i, line in enumerate(lines):
-        stripped = line.split("#", 1)[0].rstrip()
+        stripped = line.split(" #", 1)[0].rstrip() if not line.lstrip().startswith("#") else ""
         if not stripped:
             continue
         for trig in wf["forbidden_triggers"]:
-            if re.search(r"(^|[\s\[,])" + trig + r"\s*(:|,|\]|$)", stripped):
+            if re.search(r"\b" + trig + r"\b", stripped):
                 out.append(Finding("CFG003", f"{rel}:{i + 1}", f"déclencheur interdit '{trig}'"))
-        m = re.match(r"^(\s*)permissions:\s*(.*)$", stripped)
+        m = PERM_KEY.match(stripped)
+        if m is None and re.search(r"\bpermissions\b", stripped):
+            out.append(Finding("CFG002", f"{rel}:{i + 1}", "déclaration de permissions non reconnue (écrire 'permissions:' en bloc)"))
         if m:
             indent, inline = m.group(1), m.group(2).strip()
             if indent == "":
                 top_perm = True
             if inline:
-                if inline not in ("{}",):
-                    out.append(Finding("CFG002", f"{rel}:{i + 1}", f"permissions '{inline}' : déclarer chaque portée explicitement"))
+                if inline != "{}":
+                    out.append(Finding("CFG002", f"{rel}:{i + 1}", f"permissions '{inline}' : déclarer chaque portée explicitement, en bloc"))
                 continue
             for sub in lines[i + 1:]:
-                s = sub.split("#", 1)[0].rstrip()
-                if not s:
+                s2 = sub.split(" #", 1)[0].rstrip()
+                if not s2 or s2.lstrip().startswith("#"):
                     continue
-                if len(s) - len(s.lstrip()) <= len(indent):
+                if len(s2) - len(s2.lstrip()) <= len(indent):
                     break
-                km = re.match(r"^\s*([a-z-]+):\s*([a-z]+)\s*$", s)
+                km = PERM_ITEM.match(s2)
                 if not km:
-                    out.append(Finding("CFG002", f"{rel}:{i + 1}", f"permission illisible : {s.strip()}"))
+                    out.append(Finding("CFG002", f"{rel}:{i + 1}", f"permission illisible : {s2.strip()}"))
                     continue
                 scope, level = km.group(1), km.group(2)
                 allowed = wf["allowed_permissions"].get(scope)
-                if level != "none" and (allowed is None or (allowed == "read" and level != "read")):
+                if level != "none" and (allowed is None or level != allowed):
                     out.append(Finding("CFG002", f"{rel}:{i + 1}", f"permission '{scope}: {level}' au-delà du strict nécessaire"))
-        um = re.match(r"^\s*(?:-\s*)?uses:\s*([^\s]+)", stripped)
-        if um and wf["require_pinned_actions"]:
-            ref = um.group(1).strip("\"'")
-            if not ref.startswith("./") and not re.search(r"@[0-9a-f]{40}$", ref):
-                out.append(Finding("CFG004", f"{rel}:{i + 1}", f"action '{ref}' non épinglée sur un SHA complet"))
+        if wf["require_pinned_actions"]:
+            for ref in USES.findall(stripped):
+                if not ref.startswith("./") and not re.search(r"@[0-9a-f]{40}$", ref):
+                    out.append(Finding("CFG004", f"{rel}:{i + 1}", f"action '{ref}' non épinglée sur un SHA complet"))
     if not top_perm:
         out.append(Finding("CFG002", rel, "bloc 'permissions:' de niveau racine absent"))
     return out
@@ -681,9 +818,6 @@ CHECKS = {
     "secrets": check_secrets,
     "configs": check_configs,
 }
-
-CRITICAL = sorted(CHECKS)
-
 
 def run(ctx: Context, only: list[str] | None = None) -> list[Finding]:
     names = only or list(CHECKS)

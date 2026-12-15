@@ -10,9 +10,11 @@ propre à Claude Code.
 
 - Les profils d'agents sont dans `.claude/agents/` ; les mobiliser selon le
   mandat actif, cinq au plus en même temps (R17).
-- Les hooks de `.claude/settings.json` bloquent les écritures sur les
-  décisions acceptées (R06) et les commandes de fusion ou de push sur `main`
-  (R12). Ce sont des garde-fous, pas des garanties : la CI fait foi.
+- Les hooks de `.claude/settings.json` refusent les modifications du contenu
+  figé des décisions acceptées (R06) et les formes courantes de fusion ou de
+  push sur `main` (R12). Ce sont des garde-fous contournables, pas des
+  garanties : la CI et la protection de `main` font foi. Ils appellent
+  `python3`, parfois absent sous Windows.
 - Ne jamais contourner un hook ou un contrôle en échec ; signaler le blocage.
 - Exécuter les contrôles avec la commande indiquée dans AGENTS.md avant
   d'affirmer qu'un travail est terminé (R08).

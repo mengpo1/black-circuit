@@ -97,8 +97,20 @@ class AgentTests(RepoCase):
         self.assertCode("AGT008", ["agents"])
 
     def test_readonly_reviewer_without_denylist(self):
-        self.replace(A13, "disallowedTools: Edit, Write, NotebookEdit\n", "disallowedTools: Edit\n")
+        self.replace(A13, "disallowedTools: Edit, Write, MultiEdit, NotebookEdit\n", "disallowedTools: Edit, Write, NotebookEdit\n")
         self.assertCode("AGT008", ["agents"])
+
+    def test_readonly_reviewer_with_agent_tool(self):
+        self.replace(A13, "tools: Read, Grep, Glob, Bash", "tools: Read, Grep, Glob, Bash, Agent")
+        self.assertCode("AGT008", ["agents"])
+
+    def test_readonly_reviewer_without_tool_list(self):
+        self.replace(A13, "tools: Read, Grep, Glob, Bash\n", "")
+        self.assertCode("AGT008", ["agents"])
+
+    def test_duplicate_profile_name(self):
+        self.write(".claude/agents/a05-gameplay-bis.md", self.read(A05))
+        self.assertCode("AGT010", ["agents"])
 
     def test_readonly_reviewer_without_plan_mode(self):
         self.replace(A13, "permissionMode: plan\n", "")
@@ -138,6 +150,10 @@ class InstructionTests(RepoCase):
     def test_roster_table_missing_agent(self):
         text = self.read("AGENTS.md")
         self.write("AGENTS.md", "\n".join(l for l in text.split("\n") if not l.startswith("| A07 |")))
+        self.assertCode("INS004", ["instructions"])
+
+    def test_roster_table_unknown_agent(self):
+        self.replace("AGENTS.md", "| A16 |", "| A17 | Intrus | opus | max | `a17` |\n| A16 |")
         self.assertCode("INS004", ["instructions"])
 
     def test_duplicate_rule(self):
@@ -183,6 +199,11 @@ class RegistryTests(RepoCase):
         self.replace("docs/decisions/README.md", "| Registres en Markdown, un fichier par enregistrement | proposition |",
                      "| Registres en Markdown, un fichier par enregistrement | acceptee |")
         self.assertCode("REG008", ["registries"])
+
+    def test_index_row_without_record(self):
+        self.replace("docs/decisions/README.md", "| [ADR-0003]", "| [ADR-0007](ADR-0007-x.md) | Fantôme | proposition |\n| [ADR-0003]")
+        found = [f for f in self.run_checks(["registries"]) if f.code == "REG008"]
+        self.assertTrue(any("ADR-0007" in f.message for f in found), found)
 
     def test_record_missing_from_index(self):
         self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "proposition"))
@@ -288,6 +309,51 @@ class StatusTests(RepoCase):
         self.commit()
         self.assertCode("STA008", ["statuses"], base="main")
 
+    def test_deferred_record_must_resume_as_proposal(self):
+        self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "reportee", "reason: test\n"))
+        self.init_git()
+        self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "acceptee", ACCEPTED))
+        self.commit()
+        self.assertCode("STA008", ["statuses"], base="main")
+
+    def test_deleted_terminal_record_against_base(self):
+        self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "abandonnee", "reason: test\n"))
+        self.init_git()
+        self.remove("docs/decisions/ADR-0009-x.md")
+        self.commit()
+        self.assertCode("STA008", ["statuses"], base="main")
+
+    def test_deferring_a_decision_requires_owner_arbitration(self):
+        self.init_git()
+        self.replace(MANDATE, "status: implementee", "status: reportee\nreason: test")
+        self.commit()
+        self.assertCode("STA011", ["statuses"], base="main")
+
+    def test_deferring_a_decision_with_owner_arbitration(self):
+        self.write("docs/governance/arbitrages/ARB-0009-x.md",
+                   record("ARB-0009", "acceptee", ACCEPTED + "decision: \"oui\"\nauthorizes: [LOT-00A]\n"))
+        self.init_git()
+        self.replace(MANDATE, "status: implementee", "status: reportee\nreason: test")
+        self.commit()
+        self.assertNotIn("STA011", self.codes(["statuses"], base="main"))
+
+    def test_new_decision_is_flagged_for_owner(self):
+        self.init_git()
+        self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "acceptee", ACCEPTED))
+        self.write("docs/governance/arbitrages/ARB-0009-x.md",
+                   record("ARB-0009", "acceptee", ACCEPTED + "decision: \"oui\"\nauthorizes: [LOT-00A]\n"))
+        self.commit()
+        found = {(f.code, f.path) for f in self.run_checks(["statuses"], base="main") if f.severity == "warning"}
+        self.assertIn(("DEC001", "docs/decisions/ADR-0009-x.md"), found)
+        self.assertIn(("DEC002", "docs/governance/arbitrages/ARB-0009-x.md"), found)
+
+    def test_new_record_created_beyond_acceptance_is_flagged(self):
+        self.init_git()
+        self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "implementee", ACCEPTED))
+        self.commit()
+        found = {(f.code, f.path) for f in self.run_checks(["statuses"], base="main")}
+        self.assertIn(("DEC001", "docs/decisions/ADR-0009-x.md"), found)
+
     def test_forward_transition_is_clean(self):
         self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "proposition"))
         self.init_git()
@@ -315,12 +381,45 @@ class TraceabilityTests(RepoCase):
 
 
 class LockTests(RepoCase):
+    ARB = "docs/governance/arbitrages/ARB-0009-x.md"
+
+    def lock(self, *authorize: str) -> int:
+        import contextlib
+        import io
+        from bcgov import cli
+        args = ["--root", str(self.root), "--branch", "lot-00a-production-harness", "lock"]
+        for arb in authorize:
+            args += ["--authorize", arb]
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return cli.main(args)
+
+    def arb(self, status: str = "acceptee", decider: str = OWNER, authorizes: str = "[LOT-00A]",
+            rid: str = "ARB-0009", path: str | None = None) -> None:
+        extra = f"decided_by: {decider}\ndecision_date: 2026-12-15\ndecision: \"oui\"\n" if status != "proposition" else ""
+        self.write(path or self.ARB, record(rid, status, extra + f"authorizes: {authorizes}\n"))
+
+    def amend(self, suffix: str = " (complété)") -> None:
+        self.replace(MANDATE, "FIN DU MANDAT", "FIN DU MANDAT" + suffix)
+
+    def forge_lock(self) -> None:
+        """Recompute every digest without any authorization (what a bypass would do)."""
+        from bcgov import checks
+        from bcgov.core import Context, load_policy
+        data = json.loads(self.read(LOCK))
+        data["entries"] = checks.compute_lock(Context(self.root, load_policy(self.root)), data["entries"])
+        self.write(LOCK, json.dumps(data))
+
+    # ---- local view ----------------------------------------------------
     def test_accepted_body_modified(self):
-        self.replace(MANDATE, "FIN DU MANDAT", "FIN DU MANDAT (complété)")
+        self.amend()
         self.assertCode("LCK002", ["lock"])
 
     def test_accepted_frozen_field_modified(self):
         self.replace(MANDATE, "  - tools/governance/*\n", "  - tools/governance/*\n  - src/*\n")
+        self.assertCode("LCK002", ["lock"])
+
+    def test_decider_is_frozen(self):
+        self.replace(MANDATE, "decision_date: 2026-12-15", "decision_date: 2026-12-16")
         self.assertCode("LCK002", ["lock"])
 
     def test_lifecycle_field_change_is_allowed(self):
@@ -331,53 +430,97 @@ class LockTests(RepoCase):
         self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "acceptee", ACCEPTED))
         self.assertCode("LCK001", ["lock"])
 
-    def test_stale_lock_entry(self):
+    def test_lock_entry_without_record(self):
         data = json.loads(self.read(LOCK))
-        data["entries"]["ADR-0001"] = {"path": "docs/decisions/ADR-0001-registry-format.md", "sha256": "0" * 64}
+        data["entries"]["ADR-0099"] = {"path": "docs/decisions/ADR-0099-x.md", "sha256": "0" * 64}
         self.write(LOCK, json.dumps(data))
         self.assertCode("LCK004", ["lock"])
+
+    def test_locked_record_stays_locked_when_deferred(self):
+        self.replace(MANDATE, "status: implementee", "status: reportee\nreason: test")
+        self.assertClean(["lock"])
+        self.amend()
+        self.assertCode("LCK002", ["lock"])
 
     def test_invalid_lock(self):
         self.write(LOCK, "{")
         self.assertCode("LCK005", ["lock"])
 
+    # ---- against the base ----------------------------------------------
     def test_relocking_in_same_change_is_detected_against_base(self):
         self.init_git()
-        self.replace(MANDATE, "FIN DU MANDAT", "FIN DU MANDAT (complété)")
-        data = json.loads(self.read(LOCK))
-        from bcgov.core import Context, load_policy
-        from bcgov import checks
-        data["entries"] = checks.compute_lock(Context(self.root, load_policy(self.root)))
-        self.write(LOCK, json.dumps(data))
+        self.amend()
+        self.forge_lock()
         self.commit()
-        self.assertClean(["lock"])  # local view is consistent...
-        self.assertCode("LCK003", ["lock"], base="main")  # ...but the base says otherwise
-
-    def _authorizing_arb(self) -> str:
-        return record("ARB-0009", "acceptee", ACCEPTED + "decision: \"oui\"\nauthorizes: [LOT-00A]\n")
-
-    def _relock(self) -> None:
-        from bcgov.core import Context, load_policy
-        from bcgov import checks
-        data = json.loads(self.read(LOCK))
-        data["entries"] = checks.compute_lock(Context(self.root, load_policy(self.root)))
-        self.write(LOCK, json.dumps(data))
+        self.assertClean(["lock"])
+        self.assertCode("LCK003", ["lock"], base="main")
 
     def test_authorization_added_in_same_change_is_not_enough(self):
         self.init_git()
-        self.write("docs/governance/arbitrages/ARB-0009-x.md", self._authorizing_arb())
-        self.replace(MANDATE, "FIN DU MANDAT", "FIN DU MANDAT (complété)")
-        self._relock()
+        self.arb()
+        self.amend()
+        self.assertEqual(0, self.lock("ARB-0009"))
         self.commit()
         self.assertCode("LCK003", ["lock"], base="main")
 
-    def test_authorization_merged_on_base_allows_change(self):
-        self.write("docs/governance/arbitrages/ARB-0009-x.md", self._authorizing_arb())
-        self._relock()
+    def test_authorization_merged_on_base_allows_one_change(self):
+        self.arb()
         self.init_git()
-        self.replace(MANDATE, "FIN DU MANDAT", "FIN DU MANDAT (complété)")
-        self._relock()
+        self.amend()
+        self.assertEqual(0, self.lock("ARB-0009"))
         self.commit()
+        self.assertClean(["lock"], base="main")
+
+    def test_authorization_is_consumed(self):
+        self.arb()
+        self.init_git()
+        self.amend()
+        self.assertEqual(0, self.lock("ARB-0009"))
+        self.commit()
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--ff-only", "lot-00a-production-harness")
+        self.git("checkout", "-q", "lot-00a-production-harness")
+        self.amend(" encore")
+        self.assertEqual(1, self.lock("ARB-0009"))  # the CLI refuses...
+        data = json.loads(self.read(LOCK))  # ...and a hand-made entry is caught
+        from bcgov import checks
+        from bcgov.core import Context, load_policy
+        entry = checks.compute_lock(Context(self.root, load_policy(self.root)), data["entries"])["LOT-00A"]
+        entry["authorizations"] = data["entries"]["LOT-00A"]["authorizations"] + ["ARB-0009"]
+        data["entries"]["LOT-00A"] = entry
+        self.write(LOCK, json.dumps(data))
+        self.commit()
+        self.assertCode("LCK003", ["lock"], base="main")
+
+    def _authorized_change_with(self, **arb) -> None:
+        self.arb(**arb)
+        self.init_git()
+        self.amend()
+        data = json.loads(self.read(LOCK))
+        self.forge_lock()
+        data2 = json.loads(self.read(LOCK))
+        data2["entries"]["LOT-00A"]["authorizations"] = ["ARB-0009"]
+        self.write(LOCK, json.dumps(data2))
+        self.commit()
+
+    def test_proposed_arbitration_does_not_authorize(self):
+        self._authorized_change_with(status="proposition")
+        self.assertCode("LCK003", ["lock"], base="main")
+
+    def test_arbitration_accepted_by_agent_does_not_authorize(self):
+        self._authorized_change_with(decider="A01")
+        self.assertCode("LCK003", ["lock"], base="main")
+
+    def test_closed_arbitration_does_not_authorize(self):
+        self._authorized_change_with(status="cloturee")
+        self.assertCode("LCK003", ["lock"], base="main")
+
+    def test_arbitration_for_another_record_does_not_authorize(self):
+        self._authorized_change_with(authorizes="[ADR-0001]")
+        self.assertCode("LCK003", ["lock"], base="main")
+
+    def test_well_formed_authorization_in_lock_passes(self):
+        self._authorized_change_with()
         self.assertClean(["lock"], base="main")
 
     def test_lock_entry_removed_against_base(self):
@@ -385,6 +528,11 @@ class LockTests(RepoCase):
         self.write(LOCK, json.dumps({"version": 1, "entries": {}}))
         self.commit()
         self.assertCode("LCK006", ["lock"], base="main")
+
+    def test_unknown_base_is_an_error(self):
+        self.init_git()
+        self.assertCode("BAS001", ["lock"], base="mian")
+        self.assertCode("BAS001", ["statuses"], base="mian")
 
 
 class ReportTests(RepoCase):
@@ -397,6 +545,20 @@ class ReportTests(RepoCase):
     def test_implemented_lot_without_report_field(self):
         self.replace(MANDATE, "report: docs/reports/LOT-00A-delivery-report.md\n", "")
         self.assertCode("RPT001", ["reports"])
+
+    def test_empty_section(self):
+        text = self.read(self.REPORT)
+        import re as _re
+        self.write(self.REPORT, _re.sub(r"(## 13\. Limites résiduelles\n)(.*?)(\n## )", r"\1\n\3", text, flags=_re.S))
+        self.assertCode("RPT002", ["reports"])
+
+    def test_lot_without_review(self):
+        self.replace(MANDATE, "review: docs/reports/LOT-00A-independent-review.md\n", "")
+        self.assertCode("RPT004", ["reports"])
+
+    def test_review_without_synthesis(self):
+        self.write("docs/reports/LOT-00A-independent-review.md", "# Relecture\n\n## Constats\n\nRAS\n")
+        self.assertCode("RPT004", ["reports"])
 
     def test_report_must_cite_lot(self):
         self.write(self.REPORT, self.read(self.REPORT).replace("LOT-00A", "LOT"))
@@ -447,10 +609,43 @@ class ScopeTests(RepoCase):
         self.init_git("lot-07c-inconnu")
         self.assertCode("SCO003", ["scope"], base="main", branch="lot-07c-inconnu")
 
-    def test_branch_without_lot_is_a_warning(self):
+    def test_branch_without_lot_is_an_error(self):
         self.init_git("divers")
-        found = self.run_checks(["scope"], base="main", branch="divers")
-        self.assertEqual([("SCO004", "warning")], [(f.code, f.severity) for f in found])
+        self.assertCode("SCO004", ["scope"], base="main", branch="divers")
+
+    def test_main_branch_is_informational(self):
+        self.init_git("divers")
+        found = self.run_checks(["scope"], base="main", branch="main")
+        self.assertEqual([("SCO004", "info")], [(f.code, f.severity) for f in found])
+
+    def test_game_files_are_forbidden_on_any_branch(self):
+        self.init_git("divers")
+        self.write("game/physics.gd", "extends Node\n")
+        self.commit()
+        self.assertCode("SCO002", ["scope"], base="main", branch="divers")
+
+    def test_self_declared_mandate_is_refused(self):
+        self.init_git("lot-01a-moteur")
+        self.write("docs/mandates/LOT-01A-moteur.md", self.read(MANDATE)
+                   .replace("id: LOT-00A", "id: LOT-01A")
+                   .replace("branch: lot-00a-production-harness", "branch: lot-01a-moteur")
+                   .replace("  - AGENTS.md\n", "  - \"*\"\n"))
+        self.write("engine/sim.py", "print()\n")
+        self.commit()
+        self.assertCode("SCO003", ["scope"], base="main", branch="lot-01a-moteur")
+
+    def test_modified_tracked_file_is_seen(self):
+        self.write("hors.txt", "a\n")
+        self.init_git()
+        self.write("hors.txt", "b\n")
+        self.assertCode("SCO001", ["scope"], base="main")
+
+    def test_scope_is_read_from_base_mandate(self):
+        self.init_git()
+        self.replace(MANDATE, "  - tools/governance/*\n", "  - tools/governance/*\n  - engine/*\n")
+        self.write("engine/sim.py", "print()\n")
+        self.commit()
+        self.assertCode("SCO001", ["scope"], base="main")
 
     def test_branch_differs_from_mandate(self):
         self.init_git("lot-00a-autre")
@@ -489,6 +684,31 @@ class SecretTests(RepoCase):
     def test_high_entropy_assignment(self):
         self.write("tools/governance/x.py", "api_key = \"" + "Zq8#Lm2!Vx9@Tr4$Kp7" + "\"\n")
         self.assertCode("SEC002", ["secrets"])
+
+    def test_prefixed_keywords_and_unquoted_values(self):
+        value = "Zq8Lm2Vx9Tr4Kp7Wn3Hb"
+        for line in (f'DB_PASSWORD = "{value}"', f'client_secret: "{value}"',
+                     f"aws_secret_access_key = {value}", f"API_TOKEN={value}"):
+            with self.subTest(line):
+                self.write("tools/governance/x.txt", line + "\n")
+                self.assertCode("SEC002", ["secrets"])
+
+    def test_token_in_file_with_nul_bytes(self):
+        self.path("docs/architecture/blob.bin").write_bytes(b"\0\0" + ("ghp_" + "A1b2C3d4" * 5).encode() + b"\0")
+        self.assertCode("SEC002", ["secrets"])
+
+    def test_token_in_utf16_file(self):
+        self.path("docs/architecture/out.txt").write_bytes(("jeton ghp_" + "A1b2C3d4" * 5 + "\n").encode("utf-16"))
+        self.assertCode("SEC002", ["secrets"])
+
+    def test_large_file_is_reported(self):
+        self.path("docs/architecture/big.txt").write_bytes(b"a" * 2_000_001)
+        found = {(f.code, f.severity) for f in self.run_checks(["secrets"])}
+        self.assertIn(("SEC003", "warning"), found)
+
+    def test_env_variant_file_name(self):
+        self.write("config/.env.local", "X=1\n")
+        self.assertCode("SEC001", ["secrets"])
 
     def test_low_entropy_placeholder_is_ignored(self):
         self.write("tools/governance/x.py", "password = \"" + "aaaaaaaaaaaaaaaaaaaa" + "\"\n")
@@ -547,6 +767,44 @@ class ConfigTests(RepoCase):
     def test_unpinned_action(self):
         self.replace(WF, "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0", "actions/setup-python@v7")
         self.assertCode("CFG004", ["configs"])
+
+    def test_quoted_permissions_key(self):
+        self.replace(WF, "permissions:\n  contents: read\n", "\"permissions\":\n  contents: write\n")
+        self.assertCode("CFG002", ["configs"])
+
+    def test_spaced_permissions_key(self):
+        self.replace(WF, "  checks:\n", "  checks:\n    permissions :\n      pull-requests: write\n")
+        self.assertCode("CFG002", ["configs"])
+
+    def test_flow_permissions(self):
+        self.replace(WF, "  checks:\n", "  checks:\n    permissions: {contents: write}\n")
+        self.assertCode("CFG002", ["configs"])
+
+    def test_quoted_forbidden_trigger(self):
+        self.replace(WF, "  workflow_dispatch:\n", "  workflow_dispatch:\n  \"pull_request_target\":\n")
+        self.assertCode("CFG003", ["configs"])
+
+    def test_flow_style_unpinned_action(self):
+        self.replace(WF, "      - name: Tests positifs", "      - {uses: actions/github-script@v7}\n      - name: Tests positifs")
+        self.assertCode("CFG004", ["configs"])
+
+    def test_main_workflow_must_run_the_checks(self):
+        text = self.read(WF).replace("tools/governance/check.py --base", "tools/governance/check.py")
+        self.write(WF, text)
+        self.assertCode("CFG007", ["configs"])
+
+    def test_renamed_main_workflow_is_detected(self):
+        self.write(".github/workflows/ci.yml", "name: ci\non: [push]\npermissions:\n  contents: read\njobs: {}\n")
+        self.remove(WF)
+        self.assertIn("DOC001", self.codes(["documents"]))
+        self.assertCode("CFG007", ["configs"])
+
+    def test_harness_change_is_reported(self):
+        self.init_git()
+        self.replace("tools/governance/policy.json", '"owner"', '"owner" ')
+        self.commit()
+        found = {(f.code, f.path) for f in self.run_checks(["configs"], base="main")}
+        self.assertIn(("HAR001", "tools/governance/policy.json"), found)
 
     def test_no_workflow(self):
         self.remove(WF)

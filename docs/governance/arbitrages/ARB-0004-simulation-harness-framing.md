@@ -3,7 +3,7 @@ id: ARB-0004
 title: "Note de cadrage du harnais de simulation (H01 à H09)"
 status: proposition
 date: 2026-12-15
-owner_role: A15
+owner_role: A01
 refs: [LOT-00A]
 authorizes: []
 ---

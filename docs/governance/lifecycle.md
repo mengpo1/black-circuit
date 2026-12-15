@@ -10,7 +10,7 @@ valeurs sont écrites sans accent pour rester stables entre systèmes.
 |---|---|---|---|
 | `proposition` | Idée formulée, **sans valeur de décision** | Tout contributeur | — |
 | `etude` | Analyse en cours (options, mesures, risques) | Agent responsable | — |
-| `acceptee` | Décision acceptée | Propriétaire pour ADR, MEC, ARB, LOT ; responsable désigné pour ANO, RSK, EXP | `decided_by`, `decision_date` |
+| `acceptee` | Décision acceptée | Propriétaire pour ADR, MEC, ARB, LOT ; directeur technique (A01) ou propriétaire pour ANO, RSK, EXP | `decided_by`, `decision_date` |
 | `implementee` | Décision mise en œuvre | Agent producteur | — |
 | `verifiee` | Vérification automatisée réussie | Agent producteur ou A11/A16 | `verification` (commande, run CI) |
 | `validee` | Validation manuelle | Propriétaire uniquement | `validated_by`, `validation_date` |
@@ -62,5 +62,40 @@ Pour modifier une décision acceptée :
 3. dans un lot ultérieur, modifier l'enregistrement puis exécuter
    `python3 tools/governance/check.py lock --authorize ARB-XXXX`.
 
+Chaque arbitrage ne sert qu'**une fois** par enregistrement : il est consigné
+dans l'entrée du verrou (`authorizations`) et refusé ensuite (LCK003). Seul un
+ARB au statut `acceptee` autorise ; un ARB clos n'autorise plus rien.
+
+Une entrée verrouillée le reste quel que soit le statut ultérieur. Passer une
+décision acceptée à `reportee`, `abandonnee` ou `remplacee` exige aussi un ARB
+accepté sur `main` qui la cite dans `authorizes` (STA011).
+
 Le plus souvent, il vaut mieux créer une nouvelle décision et passer
 l'ancienne en `remplacee`.
+
+## Qui écrit une acceptation
+
+Le propriétaire accepte en fusionnant sur `main` une modification qui pose
+`status: acceptee`, `decided_by`, `decision_date` (et `decision` pour un ARB).
+Un agent peut préparer cette modification à sa demande explicite, dans une PR
+distincte du travail qu'elle autorise. La CI signale chaque décision d'une PR
+(avertissements DEC001, DEC002) pour que le propriétaire la confirme avant
+fusion. Le harnais ne peut pas prouver qui a écrit `decided_by` : voir
+[ARB-0007](arbitrages/ARB-0007-verifiable-acceptance.md).
+
+## Exception d'amorçage (LOT-00A)
+
+La branche `main` ne contenait aucun mandat ni verrou au démarrage. Pour
+LOT-00A seulement (`policy.json`, `scope.bootstrap_lots`) :
+
+- l'en-tête du mandat et son acceptation ont été écrits par la session de
+  production à partir du mandat du propriétaire, puis verrouillés ; leur
+  confirmation est demandée par [ARB-0005](arbitrages/ARB-0005-lot-00a-header.md) ;
+- le périmètre est lu dans la branche du lot et non sur `main` ;
+- le harnais met en œuvre ADR-0001 à ADR-0003 alors qu'elles sont des
+  propositions : c'est une implémentation provisoire, soumise à
+  [ARB-0002](arbitrages/ARB-0002-accept-lot-00a-adrs.md). Si elles sont
+  refusées, le harnais sera modifié en conséquence.
+
+Pour tout lot suivant, le mandat est accepté et fusionné sur `main` avant la
+production (SCO003).

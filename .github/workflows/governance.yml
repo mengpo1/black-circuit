@@ -7,7 +7,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, "lot-*"]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -42,18 +42,37 @@ jobs:
         run: python -m unittest discover -s tools/governance/tests -t tools/governance -v
       - name: Contrôles de gouvernance
         shell: bash
-        run: python tools/governance/check.py --base origin/main
-      - name: Reproductibilité (deux exécutions, sortie JSON identique)
+        run: |
+          set +e
+          python tools/governance/check.py --base origin/main | tee "$RUNNER_TEMP/governance.txt"
+          status=${PIPESTATUS[0]}
+          {
+            echo "### Gouvernance (${{ matrix.os }}, Python ${{ matrix.python }})"
+            echo '```'
+            grep -E '^\[(ERROR|WARNING)' "$RUNNER_TEMP/governance.txt" || echo "aucun constat"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      # Les sorties sont écrites hors du dépôt : un fichier créé dans l'arbre de
+      # travail serait lui-même vu par les contrôles (anomalie ANO-0012).
+      - name: Reproductibilité (deux exécutions, même sortie JSON, même code)
         shell: bash
         run: |
-          python tools/governance/check.py --base origin/main --json > run1.json || true
-          python tools/governance/check.py --base origin/main --json > run2.json || true
-          cmp run1.json run2.json
-          mkdir -p out && cp run1.json "out/governance-${{ matrix.os }}-${{ matrix.python }}.json"
+          set +e
+          out="$RUNNER_TEMP/out"; mkdir -p "$out"
+          python tools/governance/check.py --base origin/main --json > "$out/run1.json"; s1=$?
+          python tools/governance/check.py --base origin/main --json > "$out/run2.json"; s2=$?
+          set -e
+          test "$s1" = "$s2"
+          test "$s1" -le 1
+          test -s "$out/run1.json"
+          cmp "$out/run1.json" "$out/run2.json"
+          mkdir -p "$RUNNER_TEMP/artifact"
+          cp "$out/run1.json" "$RUNNER_TEMP/artifact/governance-${{ matrix.os }}-${{ matrix.python }}.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: governance-${{ matrix.os }}-${{ matrix.python }}
-          path: out/
+          path: ${{ runner.temp }}/artifact/
           retention-days: 7
 
   cross-platform:
@@ -86,8 +105,10 @@ jobs:
           python-version: "3.12"
       - name: Installer PyYAML (empreinte vérifiée)
         run: python -m pip install --require-hashes --no-deps -r tools/governance/requirements-ci.txt
-      - name: En-têtes lisibles à l'identique par un parseur YAML
+      - name: En-têtes et workflows relus par un vrai parseur YAML
         run: python tools/governance/yaml_crosscheck.py
+      - name: Tests du contrôle croisé YAML
+        run: python -m unittest discover -s tools/governance/tests -t tools/governance -p "test_yaml_*.py" -v
       - name: Fichiers YAML et JSON bien formés
         run: |
           python - <<'PY'
@@ -108,3 +129,19 @@ jobs:
           print(f"{bad} fichier(s) invalide(s)")
           sys.exit(1 if bad else 0)
           PY
+
+  # Vérification unique à exiger dans la protection de main (ARB-0003) :
+  # elle échoue si l'un des jobs précédents a échoué, a été annulé ou ignoré.
+  governance:
+    name: governance
+    if: always()
+    needs: [checks, cross-platform, config]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Tous les jobs sont au vert
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "résultats : $RESULTS"
+          for r in $RESULTS; do test "$r" = "success"; done

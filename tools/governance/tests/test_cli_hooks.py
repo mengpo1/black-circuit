@@ -35,6 +35,14 @@ class CliTests(RepoCase):
         self.assertEqual(sorted(payload["findings"], key=lambda f: (f["code"], f["path"], f["message"])),
                          payload["findings"])
 
+    def test_output_bytes_are_utf8_with_lf(self):
+        # Guards ANO-0001: Windows would otherwise write cp1252 and CRLF.
+        self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "proposition", refs="[LOT-00A, ARB-0042]"))
+        raw = subprocess.run([sys.executable, str(self.root / "tools/governance/check.py"), "--root", str(self.root),
+                              "--branch", "lot-00a-production-harness"], capture_output=True).stdout
+        self.assertNotIn(b"\r\n", raw)
+        self.assertIn("contrôles".encode("utf-8"), raw)
+
     def test_lock_adds_new_decisions(self):
         self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "acceptee", ACCEPTED))
         self.assertEqual(0, self.cli("lock").returncode)
@@ -76,13 +84,19 @@ class HookTests(RepoCase):
     def test_bash_guard_blocks(self):
         for command in ("git push origin main", "git push -u origin HEAD:main", "git push --force origin lot-00a-x",
                         "git push origin +lot-00a-x", "gh pr merge 3 --squash",
-                        "gh api -X PUT repos/o/r/pulls/3/merge", "git commit --no-verify -m x"):
+                        "gh api -X PUT repos/o/r/pulls/3/merge", "git commit --no-verify -m x",
+                        "git push --all origin", "git push --mirror origin", "git push origin", "git push",
+                        "git checkout main && git merge x && git push", "git push -uf origin lot-00a-x",
+                        "gh pr ready 3", "git -C repo push origin refs/heads/main",
+                        "git push origin lot-00a-x:main", "git push origin --delete lot-00a-x"):
             with self.subTest(command):
                 self.assertEqual(2, self.bash(command))
 
     def test_bash_guard_allows(self):
         for command in ("git push -u origin lot-00a-production-harness", "git status",
-                        "python3 tools/governance/check.py", "git log main..HEAD"):
+                        "python3 tools/governance/check.py", "git log main..HEAD",
+                        "git push origin feature/main-menu", "git fetch origin main",
+                        "git -c push.negotiate=true push -u origin lot-00a-x"):
             with self.subTest(command):
                 self.assertEqual(0, self.bash(command))
 
