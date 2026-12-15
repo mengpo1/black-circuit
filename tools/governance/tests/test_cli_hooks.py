@@ -373,6 +373,38 @@ class HookTests(RepoCase):
             with self.subTest(command):
                 self.assertEqual(0, self.bash(command))
 
+    def test_bash_guard_reads_grouped_gh_api_options(self):
+        # A13-102 à A13-104, A13-108 : options groupées, méthode en minuscules,
+        # corps par --input, forme GraphQL sur deux lignes.
+        for command in (
+                        'gh api -iX DELETE repos/o/r/rulesets/42',
+                        'gh api -iXDELETE repos/o/r/rulesets/42',
+                        'gh api repos/o/r/rulesets/42 -iX DELETE',
+                        "gh api -iH 'Accept: application/json' -X DELETE repos/o/r/rulesets/42",
+                        'gh api -iX PUT repos/o/r/branches/main/protection --input p.json',
+                        'gh api repos/o/r/rulesets --input r.json',
+                        'gh api -X put repos/o/r/contents/README.md -f message=m -f content=eA==',
+                        'gh api -Xdelete repos/o/r/rulesets/42',
+                        'gh api -X delete repos/o/r/rulesets/42',
+                        'gh api --method=delete repos/o/r/rulesets/42',
+                        'gh api repos/o/r/rulesets -f name=x',
+                        'gh api -X PUT repos/o/r/contents/README.md -f message=m',
+                        "gh api \\\ngraphql -f query='mutation { deleteRepositoryRuleset(input:{}) { x } }'",
+                        ):
+            with self.subTest(command):
+                self.assertEqual(2, self.bash(command))
+        for command in (
+                        'gh api repos/o/r/rulesets',
+                        'gh api -i repos/o/r/rulesets',
+                        'gh api -X GET repos/o/r/rulesets -f includes_parents=false',
+                        'gh api --paginate -X GET repos/o/r/rulesets -F per_page=100',
+                        "gh api repos/o/r/issues/1/comments -f body='Vérifier : gh api repos/o/r/rulesets'",
+                        'gh api -X PUT repos/o/r/contents/README.md -f branch=lot-00a-x -f message=m',
+                        "gh api -H 'Accept: x' repos/o/r/rulesets",
+                        ):
+            with self.subTest(command):
+                self.assertEqual(0, self.bash(command))
+
     def test_bash_guard_resolves_head(self):
         self.init_git()  # current branch: lot-00a-production-harness
         payload = {"tool_name": "Bash", "cwd": str(self.root), "tool_input": {"command": "git push -u origin HEAD"}}

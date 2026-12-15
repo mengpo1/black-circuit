@@ -34,30 +34,43 @@ VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--confi
 PROTECTED = {"main", "master"}
 GRAPHQL = ("mergePullRequest", "enablePullRequestAutoMerge", "markPullRequestReadyForReview")
 PROTECTION_MUTATIONS = ("RepositoryRuleset", "BranchProtectionRule")   # create/update/delete...
-GH_API_VALUE_OPTIONS = {"-X", "--method", "-f", "-F", "--field", "--raw-field", "-H", "--header",
-                        "--input", "-q", "--jq", "-t", "--template", "--hostname", "--cache", "-p", "--preview"}
+GH_API_LONG_VALUE = {"--method", "--field", "--raw-field", "--header", "--input", "--jq", "--template",
+                     "--hostname", "--cache", "--preview"}
+GH_API_SHORT_VALUE = set("XfFHqtp")      # options courtes à valeur ; les autres sont booléennes
+GH_API_BODY = {"f", "F", "--field", "--raw-field", "--input"}
 
 
 def _gh_api_request(rest: list[str]) -> tuple[str, str]:
-    """(endpoint, method) of `gh api ...` words after `api`."""
+    """(endpoint, method) of `gh api ...` words after `api`. Short options may be
+    grouped as pflag allows (`-iX DELETE`, `-iXDELETE`, `-Xdelete`)."""
     endpoint, method, has_body, k = "", "", False, 0
     while k < len(rest):
         w = rest[k]
-        name = w.split("=", 1)[0]
-        if name in ("-X", "--method"):
-            method = (w.split("=", 1)[1] if "=" in w else (rest[k + 1] if k + 1 < len(rest) else "")).upper()
-        elif w.startswith("-X") and len(w) > 2:
-            method = w[2:].upper()
-        if name in ("-f", "-F", "--field", "--raw-field", "--input") or \
-                (w.startswith(("-f", "-F")) and len(w) > 2):
-            has_body = True
-        if name in GH_API_VALUE_OPTIONS and "=" not in w:
-            k += 2
-            continue
-        if not w.startswith("-") and not endpoint:
-            endpoint = w
         k += 1
+        if w.startswith("--"):
+            name, eq, value = w.partition("=")
+            if name in GH_API_LONG_VALUE and not eq:
+                value, k = (rest[k] if k < len(rest) else ""), k + 1
+            if name == "--method":
+                method = value.upper()
+            has_body = has_body or name in GH_API_BODY
+            continue
+        if w.startswith("-") and len(w) > 1:
+            for pos, ch in enumerate(w[1:], 1):
+                if ch in GH_API_SHORT_VALUE:
+                    value = w[pos + 1:].lstrip("=")
+                    if not value:
+                        value, k = (rest[k] if k < len(rest) else ""), k + 1
+                    if ch == "X":
+                        method = value.upper()
+                    has_body = has_body or ch in GH_API_BODY
+                    break
+            continue
+        if not endpoint:
+            endpoint = w
     return endpoint, method or ("POST" if has_body else "GET")
+
+
 FORBIDDEN_PUSH = ("--all", "--mirror", "--delete", "--prune", "--no-verify", "--force",
                   "--force-with-lease", "--force-if-includes")
 NO_VERIFY_SUBCOMMANDS = ("commit", "merge", "push", "rebase", "cherry-pick", "am")
@@ -536,7 +549,7 @@ def judge(words: list[str], depth: int, cwd: str | None, git_dir: str | None = N
                         (endpoint == "graphql" and any(m in joined for m in PROTECTION_MUTATIONS)
                          and "mutation" in joined):
                     return "modification des protections de branche réservée au propriétaire (ARB-0003)"
-                if "/contents/" in joined and re.search(r"(PUT|DELETE)\b", joined) and \
+                if "/contents/" in endpoint and method in ("PUT", "DELETE") and \
                         not re.search(r"\bbranch=", joined):
                     return "écriture par l'API sans branche explicite (branche par défaut : main) interdite (R12)"
             return None

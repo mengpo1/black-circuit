@@ -68,9 +68,9 @@ Résultats après correction, avec `--base <before> --audit` :
 | ARB accepté | LCK001, REG008, TRC004, DEC001 |
 
 Tests :
-- `PostMergeAuditTests` (10 tests) et `WorkflowBaseStepTests` (5 tests,
+- `PostMergeAuditTests` (11 tests) et `WorkflowBaseStepTests` (5 tests,
   qui exécutent le script de l'étape), dans `tests/test_checks.py` ;
-- deux tests CFG007 ;
+- trois tests CFG007 ;
 - deux tests de ligne de commande, dans `tests/test_cli_hooks.py`.
 
 ## Vérification

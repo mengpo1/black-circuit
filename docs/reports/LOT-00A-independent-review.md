@@ -330,5 +330,33 @@ mineures.**
 | A13-100 | Mineur | Chiffres périmés | mesures refaites |
 | A13-101 | Observation | Même SHA, run annulé, marqueurs de saut, branche par défaut | ruleset sur `refs/heads/main` ; limites documentées |
 
-Ces compléments, tous mineurs, n'ont pas été revérifiés par A13 ; chaque
-forme signalée est reproduite par un test ou documentée.
+Ces compléments, tous mineurs, ont été contre-vérifiés au passage suivant.
+
+### Contre-vérification des corrections A13-96 à A13-101 (delta `d9dc571` → `1910b31`)
+
+Onzième passage d'A13, à la demande de la direction de projet. Profil
+`a13-relecture-independante`, Opus, effort max, lecture seule, environ
+16 essais, périmètre limité au delta. Résultats : 245 tests OK ; 0 erreur
+de contrôle ; runs `49580349303`, `49584834556` et `49586345510` en
+success ; PR n° 1 en brouillon. **Aucun bloquant ni majeur. Avis :
+favorable à la clôture technique de LOT-00A, avec réserves mineures
+(A13-102, A13-105).**
+
+| ID | Verdict ou niveau | Preuve ou constat | Suite |
+|---|---|---|---|
+| A13-96 | Corrigé | W1, W2, W2b, W3 donnent CFG007 ; W4 et W9 restent des limites documentées | — |
+| A13-97 | Partiellement corrigé | Minuscules, GraphQL, lectures paramétrées et corps citant le chemin corrigés ; régression A13-102 | voir A13-102 |
+| A13-98 | Corrigé | ARB-0003 concorde avec main-protection.md | — |
+| A13-99 | Corrigé | HAR001 sur `policy.json` et `guard_bash.py` malgré `harness_paths: []` ; effectif en PR une fois LOT-00A sur `main` | — |
+| A13-100 | Partiellement corrigé | Tableau principal et rapport R1 exacts ; répartition par famille périmée (A13-105) | voir A13-105 |
+| A13-101 | Partiellement corrigé | Ruleset sur `refs/heads/main`, marqueurs et runs annulés documentés ; puce fusionnée et cas « même SHA » restants (A13-106) | voir A13-106 |
+| A13-102 | Mineur (régression du delta) | `gh api -iX DELETE …/rulesets/42` et formes groupées admises (2 → 0) ; gh envoie bien DELETE | options groupées analysées comme pflag ; tests |
+| A13-103 | Observation | Faux positif : la mention d'une mutation de protection dans un message est refusée | refus par excès, sans enjeu de sécurité ; limite connue |
+| A13-104 | Observation | Deux mutants survivent (clause GraphQL de `judge()`, `--input`) | tests ajoutés (forme sur deux lignes, `--input` sans `-X`) |
+| A13-105 | Mineur | Répartition par famille et « six familles » périmées ; nombre de tests d'ANO-0023 | recomptés sur l'état final, avec la méthode de découpage |
+| A13-106 | Observation | Puce fusionnée ; cas « même SHA » non documenté | puce séparée ; cas documenté (workflow, governance-checks.md) |
+| A13-107 | Observation | ARB-0003 option 1 : contournement « sauf au propriétaire » | aligné sur une liste vide (ARB-0003 en proposition) |
+| A13-108 | Observation | Règle `/contents/` limitée aux majuscules | méthode lue par la même analyse ; testé |
+
+Les corrections d'A13-102 à A13-108 ont fait l'objet d'une dernière
+vérification ciblée (section suivante).

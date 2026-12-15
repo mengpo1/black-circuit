@@ -22,7 +22,8 @@ dépendent.
    - vérification obligatoire : **`governance`** (job d'agrégation du
      workflow `governance`, qui échoue si un job est en échec, annulé ou ignoré) ;
    - revue obligatoire d'un propriétaire de code (`.github/CODEOWNERS`) ;
-   - aucun contournement accordé, sauf au propriétaire.
+   - aucun contournement accordé, administrateur compris (liste de
+     contournement vide, voir `docs/governance/main-protection.md`).
    Et dans *Settings → Code security* : *secret scanning*, *push protection*,
    *private vulnerability reporting* (promis par `SECURITY.md`).
 2. Option 1, plus une **identité GitHub dédiée aux agents** (compte machine ou

@@ -13,7 +13,8 @@ on:
 permissions:
   contents: read
 
-# Un run de push sur main n'est jamais annulé : chaque push est audité depuis
+# Un run de push sur main n'est pas annulé par un run plus récent (sauf deux
+# push du même SHA, après réécriture de main) : chaque push est audité depuis
 # son propre commit précédent (LOT-00A-R1, A13-84). Seuls les runs de PR
 # obsolètes sont annulés.
 concurrency:

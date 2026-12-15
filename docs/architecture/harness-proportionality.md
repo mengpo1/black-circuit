@@ -15,33 +15,36 @@ les lignes vides et les commentaires (script reproductible ci-dessous).
 |---|---|---:|---:|---:|
 | Production du harnais | `check.py`, `bcgov/*.py` | 1 420 | 1 464 | 1 254 |
 | Contrôle croisé YAML (CI seulement) | `yaml_crosscheck.py` | 135 | 135 | 111 |
-| Hook `guard_bash` | `.claude/hooks/guard_bash.py` | 605 | 638 | 571 |
+| Hook `guard_bash` | `.claude/hooks/guard_bash.py` | 605 | 651 | 582 |
 | Hook `guard_protected_records` | `.claude/hooks/…` | 90 | 90 | 79 |
-| **Sous-total code exécuté** | | **2 250** | **2 327** | **2 015** |
-| Tests | `tools/governance/tests/*.py` | 1 633 | 1 871 | 1 520 |
+| **Sous-total code exécuté** | | **2 250** | **2 340** | **2 026** |
+| Tests | `tools/governance/tests/*.py` | 1 633 | 1 903 | 1 549 |
 | Workflow CI (YAML) | `governance.yml` | 147 | 181 | — |
 | Politique (JSON) | `policy.json` | 194 | 198 | — |
 
-Nombre de tests : 219 à la fin de LOT-00A, 245 après LOT-00A-R1 (+26 pour
+Nombre de tests : 219 à la fin de LOT-00A, 246 après LOT-00A-R1 (+27 pour
 R3, R4 et les constats de relecture).
 
 ### Répartition de `bcgov/checks.py`, par famille de contrôles
 
+État de LOT-00A-R1 : 921 lignes. Chaque famille est comptée du commentaire
+`# XXX — …` qui l'ouvre jusqu'au suivant.
+
 | Famille | Lignes | | Famille | Lignes |
 |---|---:|---|---|---:|
-| CFG configurations, HAR001 | 142 | | DOC documents | 43 |
+| CFG configurations, HAR001 | 148 | | DOC documents | 43 |
 | LCK verrou | 104 | | REF références | 31 |
 | STA statuts | 97 | | TRC traçabilité | 20 |
-| SCO périmètre | 96 | | En-tête commun | 22 |
+| SCO périmètre | 103 | | En-tête commun | 23 |
 | SEC secrets | 88 | | | |
 | AGT profils | 84 | | | |
 | REG registres | 66 | | | |
 | INS instructions | 63 | | | |
 | RPT rapports | 51 | | | |
 
-Le hook `guard_bash` à lui seul (605 lignes à la fin de LOT-00A) pèse autant que les six
-familles les plus lourdes réunies (CFG, LCK, STA, SCO, SEC, AGT :
-611 lignes). C'est aussi lui qui a
+Le hook `guard_bash` à lui seul (651 lignes) pèse plus que les six
+familles les plus lourdes réunies (CFG, LCK, SCO, STA, SEC, AGT :
+624 lignes). C'est aussi lui qui a
 concentré la plupart des constats de relecture (ANO-0019 à ANO-0022) : il
 devine par analyse du texte ce que fera bash, sans jamais pouvoir être
 complet.

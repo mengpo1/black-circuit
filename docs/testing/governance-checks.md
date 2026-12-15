@@ -73,9 +73,12 @@ Les chemins du harnais (`harness_paths`) sont ceux du commit et de la base.
   secret ajouté puis retiré dans le même push reste dans l'historique
   public. Seule la *push protection* de GitHub le couvre.
 - Les tests `WorkflowBaseStepTests`, qui exécutent l'étape sous bash, ne
-  sont pas lancés sous Windows. Une fusion de
-plusieurs commits est contrôlée en bloc, de `before` à HEAD. L'audit
-constate après coup : seule la protection de `main` empêche.
+  sont pas lancés sous Windows.
+- Deux push du même SHA (après une réécriture de `main`) partagent un groupe
+  de concurrence : un run en attente peut alors être remplacé.
+
+Une fusion de plusieurs commits est contrôlée en bloc, de `before` à HEAD.
+L'audit constate après coup : seule la protection de `main` empêche.
 
 ## Correspondance avec le mandat
 

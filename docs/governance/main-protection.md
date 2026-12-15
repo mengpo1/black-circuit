@@ -14,8 +14,9 @@ techniquement créer, désactiver ou supprimer un ruleset, et une liste de
 contournement vide ne l'en empêche pas. Seules l'interdiction des règles
 (R12, ARB-0003) et le hook `guard_bash` s'y opposent. Ce hook refuse
 désormais les écritures par `gh api` sur `rulesets` ou
-`branches/*/protection` (toute méthode autre que GET, explicite ou déduite
-d'un corps), ainsi que les mutations GraphQL `…RepositoryRuleset` et
+`branches/*/protection` (toute méthode autre que GET, explicite, même en
+minuscules ou dans un groupe d'options courtes comme `-iX DELETE`, ou
+déduite d'un corps), ainsi que les mutations GraphQL `…RepositoryRuleset` et
 `…BranchProtectionRule`. Il reste contournable (variables, scripts,
 interface web) et ne couvre pas un changement de branche par défaut. La garantie réelle ne
 viendra que de la séparation des identités (option 2).
