@@ -80,7 +80,8 @@ s'appuie pas sur une proposition (`depends_on`). Contrôle : `statuses`
 ### R16 — Relecture indépendante avant livraison
 L'agent A13 relit chaque lot en lecture seule après la production. Les
 producteurs corrigent, A13 vérifie les corrections. Contrôle : `agents` (AGT008
-vérifie que le profil A13 n'a pas d'outil d'écriture) ; sinon relecture.
+vérifie que le profil A13 n'a pas d'outil d'écriture), `reports` (RPT004 exige
+un rapport de relecture déclaré) ; sinon relecture.
 
 ### R17 — Cinq agents actifs au plus
 Au plus cinq agents sont actifs simultanément sur un lot ; les autres profils

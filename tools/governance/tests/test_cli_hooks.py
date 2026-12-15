@@ -88,7 +88,13 @@ class HookTests(RepoCase):
                         "git push --all origin", "git push --mirror origin", "git push origin", "git push",
                         "git checkout main && git merge x && git push", "git push -uf origin lot-00a-x",
                         "gh pr ready 3", "git -C repo push origin refs/heads/main",
-                        "git push origin lot-00a-x:main", "git push origin --delete lot-00a-x"):
+                        "git push origin lot-00a-x:main", "git push origin --delete lot-00a-x",
+                        "bash -c 'git push origin main'", "sh -c \"git push origin main\"",
+                        "eval 'git push origin main'", "(cd . && git push origin main)",
+                        "git push origin \\\nmain", "git push origin main>/dev/null", "/usr/bin/git push origin main",
+                        "git --git-dir .git push origin main", "git push origin HEAD:heads/main",
+                        "git push origin :lot-00a-x",
+                        "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'"):
             with self.subTest(command):
                 self.assertEqual(2, self.bash(command))
 
@@ -96,7 +102,9 @@ class HookTests(RepoCase):
         for command in ("git push -u origin lot-00a-production-harness", "git status",
                         "python3 tools/governance/check.py", "git log main..HEAD",
                         "git push origin feature/main-menu", "git fetch origin main",
-                        "git -c push.negotiate=true push -u origin lot-00a-x"):
+                        "git -c push.negotiate=true push -u origin lot-00a-x",
+                        "grep -- --no-verify docs/governance/production-rules.md", "gh pr ready 3 --undo",
+                        "git push origin lot-00a-x # pas main"):
             with self.subTest(command):
                 self.assertEqual(0, self.bash(command))
 
@@ -108,6 +116,10 @@ class HookTests(RepoCase):
 
     def test_record_guard_blocks_lock_file(self):
         self.assertEqual(2, self.edit("tools/governance/accepted.lock.json", "{", "{ "))
+
+    def test_record_guard_protects_any_locked_record(self):
+        self.replace(MANDATE, "status: implementee", "status: reportee\nreason: test")
+        self.assertEqual(2, self.edit(MANDATE, "FIN DU MANDAT", "FIN"))
 
     def test_record_guard_allows_proposals(self):
         self.assertEqual(0, self.edit("docs/decisions/ADR-0001-registry-format.md", "Option 2.", "Option 2 !"))

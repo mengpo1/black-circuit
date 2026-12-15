@@ -50,10 +50,64 @@ jobs de la matrice pour une cause que la relecture n'avait pas vue : les
 sorties JSON étaient écrites dans l'arbre de travail
 ([ANO-0012](../anomalies/ANO-0012-ci-reproducibility-output.md)).
 
-## Vérification des corrections
+## Vérification des corrections (commit `81465d4`)
 
-À compléter par A13 après sa seconde relecture.
+Seconde exécution d'A13 (sous-agent distinct, `opus`, effort `max`, lecture
+seule ; expériences dans des copies, 61 mutations du code). Tests : 173
+réussis sous Python 3.13, 3.12 et 3.11 ; `check.py --base origin/main` :
+0 erreur, 1 DEC001, 39 HAR001.
+
+**Avis rendu : aucun constat bloquant ouvert** ; lot pas encore « corrigé »
+au sens du rapport de livraison.
+
+| Constat | Verdict d'A13 |
+|---|---|
+| A13-01 | Corrigé (démontré par simulation cp1252/CRLF ; CI Windows verte ensuite, run `49510447001`) |
+| A13-02 | Partiellement corrigé : signal DEC001, CI verte ; le reste dépend d'ARB-0003 et ARB-0007 |
+| A13-03 | Corrigé pour le verrou, avec réserves (deux mutants survivants) |
+| A13-04 | Corrigé |
+| A13-05 | Partiellement corrigé (voir A13-23, A13-24, A13-26) |
+| A13-06 | Corrigé pour les syntaxes démontrées ; échappements YAML vus seulement par PyYAML en CI (conforme à la documentation) |
+| A13-07 | Partiellement corrigé : UTF-16 sans BOM et UTF-32 non décodés |
+| A13-08 | Partiellement corrigé : un workflow vidé en gardant les chaînes exigées passe ; limite documentée |
+| A13-09 | Corrigé dans le dépôt ; application par le propriétaire |
+| A13-10 | Accepté comme limite documentée (ARB-0005) |
+| A13-11 | Partiellement corrigé : 11 mutants survivants sur le code ajouté |
+| A13-12 | Partiellement corrigé : « À compléter » passe RPT002 |
+| A13-13 | Partiellement corrigé, avec régressions (A13-25) |
+| A13-14, A13-15, A13-17, A13-19 | Corrigés |
+| A13-16 | Corrigé pour les points cités ; nouvelles incohérences (A13-31) |
+| A13-18 | Non corrigé (observation maintenue : +26 % de code) |
+| A13-20, A13-21 | Partiellement corrigés |
+| ANO-0012 | Corrigé en local |
+
+Nouveaux constats :
+
+| ID | Niveau | Constat | Suite |
+|---|---|---|---|
+| A13-22 | Majeur | `"protected": false` dans `policy.json` neutralise le verrou d'un registre (régression) | [ANO-0013](../anomalies/ANO-0013-lock-registry-flag.md) |
+| A13-23 | Majeur | Aucun chemin vert pour déposer un mandat, accepter un ARB ou valider un lot | [ANO-0014](../anomalies/ANO-0014-governance-flow.md), ARB-0008 |
+| A13-24 | Majeur | Chemins non ASCII sautés par `secrets`, mal lus par `scope` | [ANO-0015](../anomalies/ANO-0015-non-ascii-paths.md) |
+| A13-25 | Majeur | Dix formes de push vers `main` passent le nouveau hook (régression) | [ANO-0016](../anomalies/ANO-0016-guard-bash-regressions.md) |
+| A13-26 | Mineur | Lot accepté dans sa propre PR de production ; PR depuis une branche nommée `main` | statut exigé sur base et PR ; `main` sans lot seulement sans changement |
+| A13-27 | Mineur | Épinglage contourné par une action composite locale | `.github/actions/**` contrôlé (local et PyYAML) |
+| A13-28 | Mineur | Hook fondé sur le statut et non sur le verrou ; STA011 ne consomme pas l'ARB | hook fondé sur le verrou ; exception STA011 documentée |
+| A13-29 | Mineur | Validation par un agent hors registre protégé sans signal | DEC001 pour `validee`, `cloturee` et tout acte au nom du propriétaire |
+| A13-30 | Mineur | Faux positifs bloquants du motif de secrets élargi | valeur retenue seulement si lettres et chiffres, hors URL, chemin, nom qualifié |
+| A13-31 | Mineur | Documentation non alignée (champ `review`, responsables, R16, ADR-0002/0003, CHANGELOG, RSK-0002, rapport §12) | documentation corrigée |
+| A13-32 | Observation | RPT002 et sous-sections, faux CFG002 sur le mot « permissions », clés YAML dupliquées, `bootstrap_lots`, bruit HAR001, `review` ajouté aux champs modifiables dans la même PR | les trois premiers corrigés ; les autres notés |
+
+Mutants survivants traités par des tests ajoutés : double autorisation,
+réécriture d'historique sans changement, STA011 avec ARB d'un autre
+enregistrement ou ajouté dans la PR, STA011 limité aux registres protégés,
+DEC001 sur changement de statut et sur report, DEC002 sur `authorizes`,
+CFG002 de repli, RPT003 sur titre. La suppression de `_utf8_streams()` n'est
+détectable que sous Windows (job CI Windows).
+
+## Vérification ciblée des secondes corrections
+
+À compléter par A13.
 
 ## Synthèse
 
-À compléter après vérification des corrections.
+À compléter après la vérification ciblée.

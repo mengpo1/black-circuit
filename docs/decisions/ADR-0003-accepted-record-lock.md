@@ -26,6 +26,14 @@ Option 3. Une réécriture d'empreinte n'est admise que si un ARB accepté par l
 propriétaire **et déjà présent sur la branche de base** cite l'identifiant dans
 `authorizes`. Un ARB ajouté dans la même PR ne suffit pas.
 
+Précisions issues de la relecture (ANO-0003, ANO-0004, ANO-0013) :
+- seul un ARB au statut `acceptee` autorise ; il est consigné dans l'entrée
+  du verrou (`authorizations`) et ne sert qu'une fois par enregistrement ;
+- une entrée verrouillée le reste quel que soit le statut ou le drapeau
+  `protected` de son registre ;
+- report, abandon ou remplacement d'une décision exigent aussi un ARB
+  accepté sur la base (STA011).
+
 ## Conséquences
 - Modifier une décision demande deux étapes (arbitrage fusionné, puis modification).
 - Les champs de cycle de vie restent modifiables (voir [lifecycle.md](../governance/lifecycle.md)).

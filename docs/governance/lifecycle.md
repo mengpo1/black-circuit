@@ -53,7 +53,7 @@ document et champs d'en-tête hors champs de cycle de vie) est enregistré dans
 [`tools/governance/accepted.lock.json`](../../tools/governance/accepted.lock.json)
 sous forme d'empreinte SHA-256. Champs de cycle de vie modifiables :
 `status`, `verification`, `validated_by`, `validation_date`, `closed_date`,
-`superseded_by`, `reason`, `report`.
+`superseded_by`, `reason`, `report`, `review`.
 
 Pour modifier une décision acceptée :
 
@@ -66,9 +66,13 @@ Chaque arbitrage ne sert qu'**une fois** par enregistrement : il est consigné
 dans l'entrée du verrou (`authorizations`) et refusé ensuite (LCK003). Seul un
 ARB au statut `acceptee` autorise ; un ARB clos n'autorise plus rien.
 
-Une entrée verrouillée le reste quel que soit le statut ultérieur. Passer une
-décision acceptée à `reportee`, `abandonnee` ou `remplacee` exige aussi un ARB
-accepté sur `main` qui la cite dans `authorizes` (STA011).
+Une entrée verrouillée le reste quel que soit le statut ultérieur, et même si
+son registre cesse d'être protégé dans `policy.json`. Passer une décision
+acceptée à `reportee`, `abandonnee` ou `remplacee` exige aussi un ARB accepté
+sur `main` qui la cite dans `authorizes` (STA011). **Exception** : ce
+changement de statut ne consomme pas l'ARB (seule une modification du
+contenu figé le consomme) ; le même ARB peut donc autoriser à la fois une
+modification et un report du même enregistrement.
 
 Le plus souvent, il vaut mieux créer une nouvelle décision et passer
 l'ancienne en `remplacee`.
@@ -77,8 +81,13 @@ l'ancienne en `remplacee`.
 
 Le propriétaire accepte en fusionnant sur `main` une modification qui pose
 `status: acceptee`, `decided_by`, `decision_date` (et `decision` pour un ARB).
-Un agent peut préparer cette modification à sa demande explicite, dans une PR
-distincte du travail qu'elle autorise. La CI signale chaque décision d'une PR
+Un agent peut préparer cette modification à sa demande explicite, sur une
+**branche de gouvernance** `gouvernance-<sujet>` : seuls des enregistrements,
+leurs index et de nouvelles entrées du verrou peuvent y changer (SCO007).
+Ce flux est une proposition soumise à
+[ARB-0008](arbitrages/ARB-0008-governance-flow.md). Le statut d'un lot doit
+être `acceptee` ou `implementee` à la fois sur `main` et dans la PR de
+production : un mandat ne s'accepte pas dans sa propre PR de production. La CI signale chaque décision d'une PR
 (avertissements DEC001, DEC002) pour que le propriétaire la confirme avant
 fusion. Le harnais ne peut pas prouver qui a écrit `decided_by` : voir
 [ARB-0007](arbitrages/ARB-0007-verifiable-acceptance.md).

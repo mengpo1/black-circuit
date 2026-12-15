@@ -23,7 +23,9 @@ Pression pour obtenir une CI verte ; mandat ambigu ; agent sans relecture.
 
 ## Mesures de réduction
 - Les fichiers du harnais (`tools/governance/`, `.github/`, `.claude/`) sont
-  attribués au propriétaire dans `.github/CODEOWNERS`.
+  attribués au propriétaire dans `.github/CODEOWNERS` (inerte tant que la
+  revue des propriétaires de code n'est pas exigée, ARB-0003) ; toute
+  modification est signalée par HAR001.
 - Le verrou des décisions exige un ARB déjà fusionné sur `main` (ADR-0003).
 - Relecture indépendante A13 de chaque lot, qui cherche explicitement les contournements.
 - Protection de `main` ([ARB-0003](../arbitrages/ARB-0003-main-branch-protection.md)).

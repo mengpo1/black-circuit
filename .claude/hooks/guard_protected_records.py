@@ -56,14 +56,16 @@ def main() -> int:
             return 2
         policy = load_policy(root)
         decided = set(policy["statuses"]["decided"]) | {"remplacee"}
+        try:
+            locked = set(json.loads((root / "tools/governance/accepted.lock.json").read_text(encoding="utf-8"))["entries"])
+        except (OSError, ValueError, KeyError):
+            locked = set()
         for prefix, reg in policy["registries"].items():
-            if not reg.get("protected"):
-                continue
             if Path(rel).parent.as_posix() != reg["dir"] or not path.is_file():
                 continue
             old_text = path.read_text(encoding="utf-8")
             meta, body = frontmatter.parse(old_text)
-            if meta.get("status") in decided:
+            if meta.get("id") in locked or (reg.get("protected") and meta.get("status") in decided):
                 new_text = _apply(payload.get("tool_name", ""), payload.get("tool_input", {}), old_text)
                 if new_text is not None:
                     try:

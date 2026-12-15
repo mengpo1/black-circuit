@@ -383,13 +383,15 @@ def check_statuses(ctx: Context) -> list[Finding]:
                 and rid not in granted):
             out.append(Finding("STA011", new.path, f"{rid} : '{old.status}' -> '{new.status}' exige un ARB accepté par le propriétaire sur la base"))
     # Decisions made in this change are listed for the owner's review (R05, R15).
+    owner_only = ("validee", "cloturee")
     for rid, new in sorted(records.items()):
-        if not pol["registries"][new.prefix].get("protected"):
-            continue
         old = base.get(rid)
         if old is not None and old.status == new.status:
             continue
-        if ctx.decided(new.status) or new.status in ("remplacee", "reportee", "abandonnee"):
+        protected = pol["registries"][new.prefix].get("protected")
+        flagged = (ctx.decided(new.status) or new.status in ("remplacee", "reportee", "abandonnee")) if protected \
+            else (new.status in owner_only or new.str_field("decided_by") == owner or new.str_field("validated_by") == owner)
+        if flagged:
             before = old.status if old else "nouveau"
             out.append(Finding("DEC001", new.path, f"{rid} : {before} -> {new.status} — à confirmer par le propriétaire avant fusion", WARNING))
     for rid, new in sorted(records.items()):
@@ -439,8 +441,9 @@ def protected_records(ctx: Context, previous: dict | None = None) -> list[Record
     once (a locked record stays locked whatever its later status)."""
     previous = previous or {}
     return [r for r in ctx.records()
-            if ctx.policy["registries"][r.prefix].get("protected")
-            and (ctx.decided(r.status) or r.status == "remplacee" or r.rid in previous)]
+            if r.rid in previous
+            or (ctx.policy["registries"][r.prefix].get("protected")
+                and (ctx.decided(r.status) or r.status == "remplacee"))]
 
 
 def compute_lock(ctx: Context, previous: dict | None = None) -> dict[str, dict]:
@@ -525,7 +528,7 @@ def _sections(text: str) -> dict[str, str]:
     result: dict[str, str] = {}
     current = None
     for line in text.splitlines():
-        m = re.match(r"^##+ +(?:[0-9]+\.\s*)?(.+)$", line)
+        m = re.match(r"^## +(?:[0-9]+\.\s*)?(.+)$", line)
         if m:
             current = m.group(1).strip().lower()
             result.setdefault(current, "")
@@ -592,6 +595,23 @@ def resolve_lot(ctx: Context) -> str | None:
     return f"LOT-{m.group(1).upper()}" if m else None
 
 
+def _governance_scope(ctx: Context, changed: list[str]) -> list[Finding]:
+    """Governance branch (ARB-0008, provisional): only registry records, their
+    indexes and new lock entries may change; every decision is flagged (DEC001)."""
+    out: list[Finding] = []
+    dirs = {reg["dir"].rstrip("/") for reg in ctx.policy["registries"].values()}
+    for rel in changed:
+        p = PurePosixPath(rel)
+        if rel != LOCK_PATH and not (p.suffix == ".md" and p.parent.as_posix() in dirs):
+            out.append(Finding("SCO007", rel, "branche de gouvernance : seuls les enregistrements, leurs index et le verrou changent"))
+    base_lock = _load_lock(ctx.git.show(ctx.base, LOCK_PATH)) or {}
+    lock = _load_lock(ctx.read(LOCK_PATH)) or {}
+    for rid, entry in base_lock.items():
+        if lock.get(rid) != entry:
+            out.append(Finding("SCO007", LOCK_PATH, f"branche de gouvernance : l'entrée {rid} du verrou ne peut pas changer"))
+    return out
+
+
 def check_scope(ctx: Context) -> list[Finding]:
     if not ctx.base:
         return [Finding("SCO000", "", "contrôle de périmètre ignoré : aucune référence --base", INFO)]
@@ -608,8 +628,11 @@ def check_scope(ctx: Context) -> list[Finding]:
             out.append(Finding("SCO002", rel, "fichier de jeu interdit tant qu'aucun mandat ne l'ouvre"))
     lot_id = resolve_lot(ctx)
     if lot_id is None:
-        if ctx.branch in ctx.policy["scope"].get("unscoped_branches", []):
-            return out + [Finding("SCO004", "", f"branche '{ctx.branch}' : pas de lot, périmètre non contrôlé", INFO)]
+        gov = ctx.policy["scope"].get("governance_branch_pattern")
+        if gov and ctx.branch and re.match(gov, ctx.branch):
+            return out + _governance_scope(ctx, changed)
+        if ctx.branch in ctx.policy["scope"].get("unscoped_branches", []) and not changed:
+            return out + [Finding("SCO004", "", f"branche '{ctx.branch}' : aucun changement à contrôler", INFO)]
         return out + [Finding("SCO004", "", f"branche '{ctx.branch}' sans lot identifiable : toute production passe par une branche de lot (R01)")]
     base_lot = (ctx.base_records() or {}).get(lot_id)
     lot = base_lot
@@ -620,9 +643,9 @@ def check_scope(ctx: Context) -> list[Finding]:
         if lot is None or lot.prefix != "LOT":
             return out + [Finding("SCO003", "", f"lot {lot_id} absent du registre des mandats")]
     current = ctx.record_map().get(lot_id)
-    status = current.status if current is not None else lot.status
-    if status not in ("acceptee", "implementee"):
-        out.append(Finding("SCO003", lot.path, f"lot {lot_id} au statut '{status}' : production non autorisée"))
+    for where, rec in (("base", base_lot), ("branche", current)):
+        if rec is not None and rec.status not in ("acceptee", "implementee"):
+            out.append(Finding("SCO003", lot.path, f"lot {lot_id} au statut '{rec.status}' ({where}) : production non autorisée"))
     if ctx.branch and lot.str_field("branch") and lot.str_field("branch") != ctx.branch:
         out.append(Finding("SCO005", lot.path, f"branche '{ctx.branch}' différente de la branche du mandat '{lot.str_field('branch')}'"))
     allowed = lot.list_field("scope_allowed")
@@ -662,6 +685,16 @@ def _entropy(value: str) -> float:
     return -sum(c / len(value) * math.log2(c / len(value)) for c in counts.values())
 
 
+def _looks_secret(value: str) -> bool:
+    """High entropy, letters mixed with digits, and not a URL, a path or a
+    dotted name (token_url = https://..., res://..., Module.function)."""
+    if "://" in value or "/" in value or re.fullmatch(r"[A-Za-z_][\w]*(\.[A-Za-z_]\w*)+", value):
+        return False
+    if not (re.search(r"[A-Za-z]", value) and re.search(r"[0-9]", value)):
+        return False
+    return _entropy(value) >= 3.5
+
+
 def _decode_for_scan(data: bytes) -> str:
     """Text to scan: UTF-16 with BOM is decoded; other files containing NUL bytes
     (binaries) are reduced to their printable ASCII runs, like `strings`."""
@@ -699,7 +732,7 @@ def check_secrets(ctx: Context) -> list[Finding]:
                 if pattern.search(line):
                     out.append(Finding("SEC002", f"{rel}:{lineno}", f"motif de secret détecté ({label})"))
             m = ASSIGN_RE.search(line)
-            if m and _entropy(m.group(1)) >= 3.5:
+            if m and _looks_secret(m.group(1)):
                 out.append(Finding("SEC002", f"{rel}:{lineno}", "affectation d'une valeur secrète probable"))
     return out
 
@@ -740,6 +773,13 @@ def check_configs(ctx: Context) -> list[Finding]:
         rel = ctx.rel(path)
         lines = (ctx.read(rel) or "").splitlines()
         out.extend(_check_workflow(rel, lines, wf))
+    adir = ctx.root / ".github" / "actions"
+    for path in sorted(list(adir.rglob("action.yml")) + list(adir.rglob("action.yaml"))) if adir.is_dir() else []:
+        rel = ctx.rel(path)
+        for i, line in enumerate((ctx.read(rel) or "").splitlines()):
+            for ref in USES.findall(line.split(" #", 1)[0]):
+                if not ref.startswith("./") and not re.search(r"@[0-9a-f]{40}$", ref):
+                    out.append(Finding("CFG004", f"{rel}:{i + 1}", f"action '{ref}' non épinglée sur un SHA complet"))
     main_wf = ctx.read(wf["main_workflow"]) or ""
     for needle in wf["required_steps"]:
         if needle not in main_wf:
@@ -771,7 +811,7 @@ def _check_workflow(rel: str, lines: list[str], wf: dict) -> list[Finding]:
             if re.search(r"\b" + trig + r"\b", stripped):
                 out.append(Finding("CFG003", f"{rel}:{i + 1}", f"déclencheur interdit '{trig}'"))
         m = PERM_KEY.match(stripped)
-        if m is None and re.search(r"\bpermissions\b", stripped):
+        if m is None and re.search(r"""\bpermissions["']?\s*:""", stripped):
             out.append(Finding("CFG002", f"{rel}:{i + 1}", "déclaration de permissions non reconnue (écrire 'permissions:' en bloc)"))
         if m:
             indent, inline = m.group(1), m.group(2).strip()

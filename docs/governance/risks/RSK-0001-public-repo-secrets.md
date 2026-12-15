@@ -24,7 +24,9 @@ contenant des identifiants.
 ## Mesures de réduction
 - Contrôle `secrets` (SEC001, SEC002) en local et en CI.
 - `.gitignore` excluant les fichiers d'identifiants usuels.
-- Règles `permissions.deny` de `.claude/settings.json` sur la lecture de ces fichiers.
+- Règles `permissions.deny` de `.claude/settings.json` sur la lecture de ces
+  fichiers par l'outil `Read` (elles n'empêchent pas une lecture par `cat`
+  dans `Bash`).
 - [SECURITY.md](../../../SECURITY.md) : conduite à tenir (révoquer d'abord, nettoyer ensuite).
 - Recommandé : activer *secret scanning* et *push protection* de GitHub (gratuits pour un dépôt public).
 

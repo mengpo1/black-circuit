@@ -28,8 +28,11 @@ texte ou JSON déterministe, code de sortie non nul en cas d'erreur.
 ## Conséquences
 - Aucune installation hors Python ; même commande en local et en CI.
 - Le format d'en-tête est restreint pour rester analysable sans PyYAML (voir
-  [registries.md](../governance/registries.md)). La CI vérifie en plus, avec
-  PyYAML épinglé, que les en-têtes restent du YAML valide pour Claude Code.
+  [registries.md](../governance/registries.md)).
+- **Exception** : en CI seulement, PyYAML épinglé par empreinte vérifie que
+  les en-têtes restent du YAML lu à l'identique par Claude Code et analyse la
+  sémantique des workflows ; pour les workflows, cette analyse fait foi.
+  Les contrôles locaux restent sans dépendance.
 - L'option 4 pourra être reconsidérée quand le client Godot existera.
 
 ## Hypothèses

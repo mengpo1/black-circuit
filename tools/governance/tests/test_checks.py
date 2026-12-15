@@ -347,6 +347,52 @@ class StatusTests(RepoCase):
         self.assertIn(("DEC001", "docs/decisions/ADR-0009-x.md"), found)
         self.assertIn(("DEC002", "docs/governance/arbitrages/ARB-0009-x.md"), found)
 
+    def test_deferring_with_arbitration_for_another_record(self):
+        self.write("docs/governance/arbitrages/ARB-0009-x.md",
+                   record("ARB-0009", "acceptee", ACCEPTED + "decision: \"oui\"\nauthorizes: [ADR-0001]\n"))
+        self.init_git()
+        self.replace(MANDATE, "status: implementee", "status: reportee\nreason: test")
+        self.commit()
+        self.assertCode("STA011", ["statuses"], base="main")
+
+    def test_deferring_with_arbitration_added_in_same_change(self):
+        self.init_git()
+        self.write("docs/governance/arbitrages/ARB-0009-x.md",
+                   record("ARB-0009", "acceptee", ACCEPTED + "decision: \"oui\"\nauthorizes: [LOT-00A]\n"))
+        self.replace(MANDATE, "status: implementee", "status: reportee\nreason: test")
+        self.commit()
+        self.assertCode("STA011", ["statuses"], base="main")
+
+    def test_unprotected_registry_deferral_needs_no_arbitration(self):
+        self.write("docs/anomalies/ANO-0099-x.md", record("ANO-0099", "acceptee", "decided_by: A01\ndecision_date: 2026-12-15\nseverity: mineur\n"))
+        self.init_git()
+        self.write("docs/anomalies/ANO-0099-x.md", record("ANO-0099", "reportee", "decided_by: A01\ndecision_date: 2026-12-15\nseverity: mineur\nreason: test\n"))
+        self.commit()
+        self.assertNotIn("STA011", self.codes(["statuses"], base="main"))
+
+    def test_status_change_of_existing_decision_is_flagged(self):
+        self.init_git()
+        self.replace(MANDATE, "status: implementee", "status: verifiee\nverification: \"run\"")
+        self.commit()
+        found = {(f.code, f.path) for f in self.run_checks(["statuses"], base="main")}
+        self.assertIn(("DEC001", MANDATE), found)
+
+    def test_owner_only_act_outside_protected_registry_is_flagged(self):
+        self.init_git()
+        self.replace("docs/anomalies/ANO-0012-ci-reproducibility-output.md", "status: implementee",
+                     f"status: validee\nverification: \"run\"\nvalidated_by: {OWNER}\nvalidation_date: 2026-12-16")
+        self.commit()
+        found = {f.code for f in self.run_checks(["statuses"], base="main")}
+        self.assertIn("DEC001", found)
+
+    def test_authorizes_change_is_flagged(self):
+        self.write("docs/governance/arbitrages/ARB-0009-x.md", record("ARB-0009", "proposition", "authorizes: []\n"))
+        self.init_git()
+        self.write("docs/governance/arbitrages/ARB-0009-x.md", record("ARB-0009", "proposition", "authorizes: [LOT-00A]\n"))
+        self.commit()
+        found = {f.code for f in self.run_checks(["statuses"], base="main")}
+        self.assertIn("DEC002", found)
+
     def test_new_record_created_beyond_acceptance_is_flagged(self):
         self.init_git()
         self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "implementee", ACCEPTED))
@@ -523,6 +569,30 @@ class LockTests(RepoCase):
         self._authorized_change_with()
         self.assertClean(["lock"], base="main")
 
+    def test_unprotecting_a_registry_keeps_the_lock(self):
+        self.replace("tools/governance/policy.json", '"label": "Mandat", "protected": true', '"label": "Mandat", "protected": false')
+        self.amend()
+        self.assertCode("LCK002", ["lock"])
+
+    def test_two_authorizations_at_once_are_refused(self):
+        self._authorized_change_with()
+        data = json.loads(self.read(LOCK))
+        data["entries"]["LOT-00A"]["authorizations"] = ["ARB-0009", "ARB-0009"]
+        self.write(LOCK, json.dumps(data))
+        self.commit()
+        self.assertCode("LCK003", ["lock"], base="main")
+
+    def test_history_rewrite_without_change_is_refused(self):
+        self._authorized_change_with()
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--ff-only", "lot-00a-production-harness")
+        self.git("checkout", "-q", "lot-00a-production-harness")
+        data = json.loads(self.read(LOCK))
+        data["entries"]["LOT-00A"]["authorizations"] = []
+        self.write(LOCK, json.dumps(data))
+        self.commit()
+        self.assertCode("LCK003", ["lock"], base="main")
+
     def test_lock_entry_removed_against_base(self):
         self.init_git()
         self.write(LOCK, json.dumps({"version": 1, "entries": {}}))
@@ -551,6 +621,18 @@ class ReportTests(RepoCase):
         import re as _re
         self.write(self.REPORT, _re.sub(r"(## 13\. Limites résiduelles\n)(.*?)(\n## )", r"\1\n\3", text, flags=_re.S))
         self.assertCode("RPT002", ["reports"])
+
+    def test_subsections_count_as_content(self):
+        import re as _re
+        text = self.read(self.REPORT)
+        self.write(self.REPORT, _re.sub(r"(## 13\. Limites résiduelles\n)(.*?)(\n## )", r"\1\n### Détail\n\nTexte.\n\3", text, flags=_re.S))
+        self.assertNotIn("RPT002", self.codes(["reports"]))
+
+    def test_citation_in_heading_only_is_not_enough(self):
+        text = self.read(self.REPORT)
+        lines = [l if l.startswith("#") else l.replace("LOT-00A", "LOT") for l in text.split("\n")]
+        self.write(self.REPORT, "\n".join(lines))
+        self.assertCode("RPT003", ["reports"])
 
     def test_lot_without_review(self):
         self.replace(MANDATE, "review: docs/reports/LOT-00A-independent-review.md\n", "")
@@ -640,6 +722,50 @@ class ScopeTests(RepoCase):
         self.write("hors.txt", "b\n")
         self.assertCode("SCO001", ["scope"], base="main")
 
+    def test_mandate_proposed_on_base_cannot_be_accepted_in_production_pr(self):
+        self.replace(MANDATE, "status: implementee", "status: proposition")
+        self.init_git()
+        self.replace(MANDATE, "status: proposition", "status: acceptee")
+        self.commit()
+        self.assertCode("SCO003", ["scope"], base="main")
+
+    def test_pull_request_from_a_branch_named_main(self):
+        self.init_git("autre")
+        self.write("Makefile", "all:\n")
+        self.commit()
+        self.assertCode("SCO004", ["scope"], base="main", branch="main")
+
+    def test_governance_branch_may_deposit_a_mandate(self):
+        self.init_git("gouvernance-lot-01a")
+        self.write("docs/mandates/LOT-01A-x.md", record("LOT-01A", "proposition",
+                   "branch: lot-01a-x\nscope_allowed:\n  - docs/*\nscope_forbidden: []\n", refs="[LOT-00A]"))
+        self.replace("docs/mandates/README.md", "| [LOT-00A]", "| [LOT-01A](LOT-01A-x.md) | x | proposition |\n| [LOT-00A]")
+        self.commit()
+        self.assertClean(["scope"], base="main", branch="gouvernance-lot-01a")
+
+    def test_governance_branch_cannot_touch_other_files(self):
+        self.init_git("gouvernance-x")
+        self.write("docs/architecture/note.md", "# n\n")
+        self.commit()
+        self.assertCode("SCO007", ["scope"], base="main", branch="gouvernance-x")
+
+    def test_governance_branch_cannot_change_lock_entries(self):
+        self.init_git("gouvernance-x")
+        data = json.loads(self.read(LOCK))
+        data["entries"]["LOT-00A"]["sha256"] = "0" * 64
+        self.write(LOCK, json.dumps(data))
+        self.commit()
+        self.assertCode("SCO007", ["scope"], base="main", branch="gouvernance-x")
+
+    def test_non_ascii_path_is_seen(self):
+        self.init_git()
+        self.write("jeu/véhicule.gd", "extends Node\n")
+        self.write("docs/research/réglages.md", "# r\n")
+        self.commit()
+        found = {(f.code, f.path) for f in self.run_checks(["scope"], base="main")}
+        self.assertIn(("SCO002", "jeu/véhicule.gd"), found)
+        self.assertNotIn(("SCO001", "docs/research/réglages.md"), found)
+
     def test_scope_is_read_from_base_mandate(self):
         self.init_git()
         self.replace(MANDATE, "  - tools/governance/*\n", "  - tools/governance/*\n  - engine/*\n")
@@ -709,6 +835,20 @@ class SecretTests(RepoCase):
     def test_env_variant_file_name(self):
         self.write("config/.env.local", "X=1\n")
         self.assertCode("SEC001", ["secrets"])
+
+    def test_non_ascii_path_is_scanned(self):
+        self.init_git()
+        self.write("docs/research/note-é.md", "cle = AKIA" + "Z7Q2" * 4 + "\n")
+        found = {f.path for f in self.run_checks(["secrets"]) if f.code == "SEC002"}
+        self.assertIn("docs/research/note-é.md:1", found)
+
+    def test_ordinary_identifiers_are_not_secrets(self):
+        for line in ("token_url = https://auth.example.org/oauth2/token", 'SecretTrackName = "VallonNoirNocturne"',
+                     "secretLevelPath=res://levels/secret_level_03.tscn",
+                     "tokenizer = AutoTokenizer.from_pretrained(model)"):
+            with self.subTest(line):
+                self.write("tools/governance/x.txt", line + "\n")
+                self.assertClean(["secrets"])
 
     def test_low_entropy_placeholder_is_ignored(self):
         self.write("tools/governance/x.py", "password = \"" + "aaaaaaaaaaaaaaaaaaaa" + "\"\n")
@@ -805,6 +945,14 @@ class ConfigTests(RepoCase):
         self.commit()
         found = {(f.code, f.path) for f in self.run_checks(["configs"], base="main")}
         self.assertIn(("HAR001", "tools/governance/policy.json"), found)
+
+    def test_word_permissions_in_a_script_is_not_a_declaration(self):
+        self.replace(WF, "        run: python -m unittest", "        run: echo les permissions restent minimales && python -m unittest")
+        self.assertClean(["configs"])
+
+    def test_composite_action_must_pin(self):
+        self.write(".github/actions/setup/action.yml", "runs:\n  using: composite\n  steps:\n    - uses: some-org/x@main\n")
+        self.assertCode("CFG004", ["configs"])
 
     def test_no_workflow(self):
         self.remove(WF)

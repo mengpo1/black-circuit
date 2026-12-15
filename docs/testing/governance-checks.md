@@ -35,7 +35,7 @@ Avec `--base`, une base introuvable est une erreur (BAS001) pour `statuses`,
 | Unicité des identifiants | `registries` | REG001–REG008 |
 | Validité des références croisées | `references` | REF001–REF003 |
 | Cohérence des statuts | `statuses` | STA001–STA011, DEC001–DEC002 (avertissements) |
-| Respect du périmètre des mandats | `scope` | SCO000–SCO006 |
+| Respect du périmètre des mandats | `scope` | SCO000–SCO007 |
 | Traçabilité des décisions | `traceability` | TRC001–TRC004 |
 | Détection des modifications de décisions acceptées | `lock` (+ `statuses` STA008) | LCK001–LCK006 |
 | Présence des rapports de production | `reports` | RPT001–RPT004 |
@@ -141,8 +141,11 @@ Avec `--base` : les extensions de jeu (`*.cs`, `*.gd`, `*.godot`, …) sont
 interdites sur toute branche ; le lot actif est déduit de la branche
 (`lot-00a-…` → `LOT-00A`) ou de `--lot`, une branche sans lot est une erreur
 sauf `main` (SCO004) ; le mandat est lu **sur la base**, pas dans la PR, et
-doit y être `acceptee` ou `implementee` (SCO003 ; exception d'amorçage pour
-LOT-00A) ; la branche doit être celle du mandat ; chaque fichier modifié
+doit être `acceptee` ou `implementee` sur la base **et** dans la PR (SCO003 ;
+exception d'amorçage pour LOT-00A) ; une branche de gouvernance
+`gouvernance-…` ne peut modifier que des enregistrements, leurs index et de
+nouvelles entrées du verrou (SCO007, proposition ARB-0008) ; `main` n'est
+admise sans lot que si elle n'apporte aucun changement ; la branche doit être celle du mandat ; chaque fichier modifié
 (commis, non commis ou non suivi) doit correspondre à `scope_allowed` et à
 aucun motif de `scope_forbidden`.
 **Limites** : motifs `fnmatch` (`*` traverse les `/`) ; le contrôle ne voit
@@ -158,8 +161,11 @@ forte entropie à une clé contenant `password`, `secret`, `token`, `api_key`…
 (avec préfixe ou suffixe, valeur citée ou non). Analyse les fichiers suivis
 et non suivis non ignorés ; UTF-16 avec BOM décodé ; chaînes imprimables
 extraites des fichiers binaires.
+Pour limiter les faux positifs, une valeur n'est retenue que si elle mêle
+lettres et chiffres et n'est ni une URL, ni un chemin, ni un nom qualifié.
 **Limites** : détection par motifs : un secret de format inconnu, encodé
-(base64…), découpé ou de faible entropie passe ; l'historique git n'est pas analysé ;
+(base64…), découpé, sans chiffre ou de faible entropie passe ; UTF-16 sans
+BOM et UTF-32 ne sont pas décodés ; l'historique git n'est pas analysé ;
 les fichiers de plus de 2 Mo sont signalés et non analysés. Recommandation :
 activer *secret scanning* et *push protection* sur GitHub.
 
@@ -175,8 +181,13 @@ exécuter `check.py --base`, les tests et le contrôle YAML (CFG007). Avec
 **Limites** : l'analyse ligne à ligne reste une approximation du YAML ; la
 CI la double d'une analyse sémantique PyYAML (`yaml_crosscheck.py`), qui
 seule fait foi pour les workflows. Ne vérifie pas que le SHA épinglé
-correspond à une version saine. Une PR peut modifier le harnais lui-même :
-HAR001 le rend visible, seule la revue du propriétaire l'empêche.
+correspond à une version saine. Une PR peut modifier le harnais lui-même : HAR001 le
+rend visible tant que le workflow s'exécute encore ; une PR qui vide le
+workflow (en gardant les chaînes exigées par CFG007, simple recherche de
+sous-chaîne) ne produit plus aucun signal. Seules la revue du propriétaire
+et la vérification `governance` obligatoire (ARB-0003) l'empêchent.
+Les actions composites locales (`.github/actions/**/action.yml`) sont
+contrôlées ; les images `container:` ne le sont pas.
 
 ## Hooks Claude Code
 

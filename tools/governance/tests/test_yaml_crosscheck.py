@@ -43,3 +43,12 @@ class YamlCrossCheckTests(RepoCase):
                 self.write(WF, original.replace(old, new, 1))
                 self.assertEqual(1, self.run_cross())
         self.write(WF, original)
+
+    def test_duplicate_keys_are_refused(self):
+        self.replace(WF, "permissions:\n  contents: read\n", "permissions:\n  contents: write\npermissions:\n  contents: read\n")
+        self.assertEqual(1, self.run_cross())
+
+    def test_local_composite_action_must_pin(self):
+        self.write(".github/actions/setup/action.yml",
+                   "name: s\nruns:\n  using: composite\n  steps:\n    - uses: some-org/some-action@main\n")
+        self.assertEqual(1, self.run_cross())

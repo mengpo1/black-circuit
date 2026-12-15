@@ -17,3 +17,7 @@ relecture indépendante bloquants ou majeurs y sont enregistrés. Modèle : [ANO
 | [ANO-0010](ANO-0010-lot-00a-header.md) | En-tête de LOT-00A rédigé par le producteur au nom du propriétaire | majeur | implementee |
 | [ANO-0011](ANO-0011-lock-negative-tests.md) | Tests négatifs insuffisants sur les conditions du verrou | majeur | implementee |
 | [ANO-0012](ANO-0012-ci-reproducibility-output.md) | Reproductibilité CI : sorties JSON écrites dans le dépôt | majeur | implementee |
+| [ANO-0013](ANO-0013-lock-registry-flag.md) | Verrou neutralisé par le drapeau protected de policy.json | majeur | implementee |
+| [ANO-0014](ANO-0014-governance-flow.md) | Aucun chemin vert pour déposer un mandat ou accepter un arbitrage | majeur | implementee |
+| [ANO-0015](ANO-0015-non-ascii-paths.md) | Chemins non ASCII ignorés ou mal lus | majeur | implementee |
+| [ANO-0016](ANO-0016-guard-bash-regressions.md) | Régressions du hook guard_bash.py | majeur | implementee |

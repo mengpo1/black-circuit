@@ -9,11 +9,11 @@ un en-tête au format restreint décrit plus bas. Les modèles se trouvent dans
 |---|---|---|---|---|---|---|
 | ADR | Décisions architecturales | [docs/decisions](../decisions/README.md) | `ADR-NNNN` | tous | propriétaire | oui |
 | MEC | Mécaniques de jeu | [docs/gameplay/mechanics](../gameplay/mechanics/README.md) | `MEC-NNNN` | tous | propriétaire | oui |
-| ANO | Anomalies | [docs/anomalies](../anomalies/README.md) | `ANO-NNNN` | tous sauf `remplacee` | responsable | non |
+| ANO | Anomalies | [docs/anomalies](../anomalies/README.md) | `ANO-NNNN` | tous sauf `remplacee` | A01 ou propriétaire | non |
 | ARB | Arbitrages | [docs/governance/arbitrages](arbitrages/README.md) | `ARB-NNNN` | `proposition`, `etude`, `acceptee`, `cloturee`, `reportee`, `abandonnee`, `remplacee` | propriétaire | oui |
-| RSK | Risques | [docs/governance/risks](risks/README.md) | `RSK-NNNN` | sans `validee` ni `remplacee` | responsable | non |
+| RSK | Risques | [docs/governance/risks](risks/README.md) | `RSK-NNNN` | sans `validee` ni `remplacee` | A01 ou propriétaire | non |
 | LOT | Mandats | [docs/mandates](../mandates/README.md) | `LOT-NNX` | sans `etude` ni `remplacee` | propriétaire | oui |
-| EXP | Expérimentations | [docs/research/experiments](../research/experiments/README.md) | `EXP-NNNN` | sans `validee` ni `remplacee` | responsable | non |
+| EXP | Expérimentations | [docs/research/experiments](../research/experiments/README.md) | `EXP-NNNN` | sans `validee` ni `remplacee` | A01 ou propriétaire | non |
 
 **Adaptation du format LOT.** Le mandat annonce `LOT-XXXX` mais nomme ses lots
 `LOT-00A` et `LOT-00B`. Le harnais suit l'usage réel : deux chiffres et une

@@ -5,8 +5,10 @@ propriétaire, se produit sur sa branche et se livre par une PR en brouillon.
 
 ## Cycle d'un lot
 
-1. Le mandat est déposé dans `docs/mandates/` (statut `acceptee`, branche et
-   périmètre déclarés) puis verrouillé : `python3 tools/governance/check.py lock`.
+1. Le mandat est déposé dans `docs/mandates/` sur une branche de gouvernance
+   `gouvernance-<sujet>` (statut `acceptee`, branche et périmètre déclarés),
+   verrouillé (`python3 tools/governance/check.py lock`) et fusionné sur `main`
+   par le propriétaire **avant** la production (flux proposé par ARB-0008).
 2. Production sur la branche du mandat (R01), dans son périmètre (R04).
 3. Contrôles et tests sans erreur (R08) :
    ```sh

@@ -87,7 +87,7 @@ class Git:
     def _run(self, *args: str) -> str | None:
         try:
             out = subprocess.run(
-                ["git", "-C", str(self.root), *args],
+                ["git", "-C", str(self.root), "-c", "core.quotepath=off", *args],
                 capture_output=True,
                 check=True,
             )
@@ -106,12 +106,11 @@ class Git:
         mb = self.merge_base(base)
         if mb is None:
             return None
-        diff = self._run("diff", "--name-only", "--no-renames", mb)
-        others = self._run("ls-files", "--others", "--exclude-standard")
+        diff = self._run("diff", "-z", "--name-only", "--no-renames", mb)
+        others = self._run("ls-files", "-z", "--others", "--exclude-standard")
         if diff is None or others is None:
             return None
-        files = {line.strip() for line in (diff + others).splitlines() if line.strip()}
-        return sorted(files)
+        return sorted({f for f in (diff + others).split("\0") if f})
 
     def show(self, base: str, path: str) -> str | None:
         mb = self.merge_base(base)
@@ -123,12 +122,12 @@ class Git:
         mb = self.merge_base(base)
         if mb is None:
             return None
-        out = self._run("ls-tree", "-r", "--name-only", mb)
-        return out.splitlines() if out is not None else None
+        out = self._run("ls-tree", "-r", "-z", "--name-only", mb)
+        return [f for f in out.split("\0") if f] if out is not None else None
 
     def tracked_and_untracked(self) -> list[str] | None:
-        out = self._run("ls-files", "--cached", "--others", "--exclude-standard")
-        return sorted(set(out.splitlines())) if out is not None else None
+        out = self._run("ls-files", "-z", "--cached", "--others", "--exclude-standard")
+        return sorted({f for f in out.split("\0") if f}) if out is not None else None
 
     def current_branch(self) -> str | None:
         out = self._run("rev-parse", "--abbrev-ref", "HEAD")

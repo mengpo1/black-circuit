@@ -29,6 +29,23 @@ def normalize(value):
     return str(value)
 
 
+class StrictLoader(yaml.SafeLoader):
+    """SafeLoader that refuses duplicate mapping keys (the last one would win silently)."""
+
+
+def _no_duplicates(loader, node, deep=False):
+    keys = set()
+    for key_node, _ in node.value:
+        key = loader.construct_object(key_node, deep=deep)
+        if key in keys:
+            raise yaml.constructor.ConstructorError(None, None, f"clé dupliquée {key!r}", key_node.start_mark)
+        keys.add(key)
+    return loader.construct_mapping(node, deep)
+
+
+StrictLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _no_duplicates)
+
+
 def check_workflows(root: Path) -> int:
     policy = json.loads((root / "tools" / "governance" / "policy.json").read_text(encoding="utf-8"))
     wf = policy["workflows"]
@@ -62,9 +79,22 @@ def check_workflows(root: Path) -> int:
                 bad += walk_uses(item, where)
         return bad
 
+    actions_dir = root / ".github" / "actions"
+    for path in sorted(actions_dir.rglob("action.y*ml")) if actions_dir.is_dir() else []:
+        where = path.relative_to(root).as_posix()
+        try:
+            errors += walk_uses(yaml.load(path.read_text(encoding="utf-8"), Loader=StrictLoader) or {}, where)
+        except yaml.YAMLError as exc:
+            print(f"YAML refusé {where} : {exc}")
+            errors += 1
     for path in sorted((root / wf["dir"]).glob("*.y*ml")):
         where = path.relative_to(root).as_posix()
-        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        try:
+            doc = yaml.load(path.read_text(encoding="utf-8"), Loader=StrictLoader) or {}
+        except yaml.YAMLError as exc:
+            print(f"YAML refusé {where} : {exc}")
+            errors += 1
+            continue
         triggers = doc.get("on", doc.get(True, {}))
         names = set(triggers) if isinstance(triggers, dict) else set(triggers if isinstance(triggers, list) else [triggers])
         for trig in sorted(names & set(wf["forbidden_triggers"])):
