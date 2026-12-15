@@ -182,6 +182,35 @@ limité aux corrections d'A13-40 à A13-46. Aucun bloquant.
 | A13-53 | Observation | Hook : substitution imbriquée | analyse récursive, testée |
 | A13-54 | Observation | Hook : performances | analyse linéaire, test de durée conservé |
 
+### Contre-vérification d'ANO-0020
+
+Sixième passage d'A13 (Opus, effort max, lecture seule) sur `95ba62e`, avec
+pushes réels vers un dépôt nu jetable. 213 tests OK ; `check.py --base
+origin/main` : 0 erreur. Aucun bloquant.
+
+| ID | Verdict ou niveau | Constat | Suite |
+|---|---|---|---|
+| A13-47 | Partiellement corrigé | Formes signalées refusées ; autres masquages (A13-55 à A13-58) | ANO-0021 |
+| A13-48 | Partiellement corrigé | `$'…'` et GraphQL coupé non recomposés | ANO-0021 |
+| A13-49 | Corrigé | — | — |
+| A13-50 | Corrigé | autres chemins vers `HEAD` (A13-60) | ANO-0021 |
+| A13-51 | Corrigé (options courtes) | abréviations longues (A13-61) | ANO-0021 |
+| A13-52 | Corrigé | le test détecte bien la régression (vérifié par mutation) | — |
+| A13-53 | Partiellement corrigé | backquotes imbriquées échappées ; imbrication > 4 admise | ANO-0021 |
+| A13-55 | Majeur | Heredoc dans `"$(…)"` : apostrophe, guillemet ou parenthèse du corps masquent la suite (push réel vers `main`) | [ANO-0021](../anomalies/ANO-0021-guard-bash-substitutions.md) |
+| A13-56 | Mineur | Here-strings, délimiteurs `\EOF`, `E"O"F` | ANO-0021 |
+| A13-57 | Mineur | Redirections `2>&1 main`, cible citée avec espace | ANO-0021 |
+| A13-58 | Mineur | `$'…'`, `$"…"`, `\`+saut de ligne entre guillemets, `${…}` imbriqué, backquote suivie de `#`, accolades | ANO-0021 |
+| A13-59 | Mineur | Corps de heredoc non cité non inspecté | ANO-0021 |
+| A13-60 | Mineur | `HEAD` après `checkout`, `{ cd; }`, `pushd`, `--git-dir`, `GIT_DIR=` | ANO-0021 ; `cd x \| true` refusé par prudence |
+| A13-61 | Mineur | `-4f`, `--del`, `--no-verif`, `--attr-source`, `git am` | ANO-0021 |
+| A13-62 | Mineur | `gh pr -Ro/r merge`, GraphQL coupé par des guillemets | ANO-0021 |
+| A13-63 | Mineur | `bash -e -u -x -c`, `bash -c --` | ANO-0021 |
+| A13-64 | Mineur | stdin non UTF-8 sous Windows (simulé) | ANO-0021 |
+| A13-65 | Observation | Laisse passer sur erreur ; imbrication > 4 admise | imbrication refusée ; comportement sur erreur documenté pour les deux hooks |
+| A13-66 | Observation | `subtree push`, `gh api` refs et contenus, `createCommitOnBranch`, `.exe` | refusés ; `send-pack` reste une limite |
+| A13-67 | Observation | Faux positifs résiduels | `>&2 #` et `  EOF` corrigés ; mot `git` hors position de commande : limite |
+
 ## Synthèse
 
 À compléter.

@@ -200,20 +200,30 @@ figé d'une décision acceptée et toute édition manuelle du verrou ;
 `.claude/hooks/guard_bash.py` refuse fusion, sortie de brouillon, push sur
 `main` (y compris `HEAD` quand la branche courante est `main`), push forcé,
 `--all`, `--mirror`, `--prune`, suppression distante, motifs `*`, push sans
-branche explicite, `--no-verify` et `git commit -n` ; il analyse la commande
-en une seule passe (guillemets sur plusieurs lignes, échappements,
-concaténations comme `"ma"in` recomposées, commentaires seulement en début
-de mot non cité, redirections, corps de heredoc ignorés, `bash -c`, `eval`,
-sous-shells avec leur propre répertoire, substitutions `$(...)` et backquotes
-inspectées récursivement hors guillemets simples, `HEAD` résolu dans le
-répertoire de `git -C` ou `cd`) et ne refuse donc pas un texte qui ne fait
-que mentionner `git push origin main` (message de commit, `--body`, heredoc).
+branche explicite, `--no-verify` (et ses abréviations), `git commit -n`,
+`git am -n`, `git subtree push` vers `main` et les écritures sur `main` par
+`gh api`. Il analyse la commande en une seule passe récursive : guillemets
+sur plusieurs lignes, `$'...'`, échappements, concaténations comme `"ma"in`
+recomposées, accolades développées, commentaires seulement en début de mot
+non cité, redirections (cible lue comme un mot entier), here-strings,
+heredocs (corps ignoré, sauf les substitutions d'un corps non cité),
+`bash -c`, `eval`, sous-shells avec leur propre répertoire, substitutions
+`$(...)`, `<(...)` et backquotes lues par le même analyseur, imbrication
+au-delà de quatre niveaux refusée. `HEAD` est résolu dans le répertoire de
+`git -C`, `--git-dir`, `GIT_DIR=`, `cd`, `pushd`, et après un
+`git checkout` ou `git switch` vu plus tôt dans la même commande. Il ne
+refuse donc pas un texte qui ne fait que mentionner `git push origin main`
+(message de commit, `--body`, heredoc).
 Non couverts : commandes indirectes (`$x push`, `$(which git)`),
-`git send-pack`, alias git, scripts et fonctions shell.
+`git send-pack`, alias git, scripts et fonctions shell, `<<` dans une
+expression arithmétique `(( ))`, motifs `case` dans `$(...)` (refusés à
+tort au pire). Faux positifs connus : un mot `git` n'importe où dans une
+commande simple (`echo Ne pas lancer git push origin main`).
 **Limites** : ne s'appliquent qu'aux outils de Claude Code de ce dépôt ;
 reconnaissance par motifs, contournable (scripts, alias, variables) ; en cas
-d'erreur interne, le hook de décisions laisse passer. Ce sont des garde-fous :
-**la CI et la protection de `main` font foi**.
+d'erreur interne, **les deux hooks** laissent passer et l'écrivent sur la
+sortie d'erreur. Ce sont des garde-fous : **la CI et la protection de `main`
+font foi**.
 
 ## Contrôle croisé YAML (CI)
 

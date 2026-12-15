@@ -180,6 +180,104 @@ class HookTests(RepoCase):
                 payload = {"tool_name": "Bash", "cwd": str(self.root), "tool_input": {"command": command}}
                 self.assertEqual(expected, self.hook("guard_bash.py", payload))
 
+    def test_bash_guard_counter_verification_forms(self):
+        # A13-55 à A13-66 : heredocs dans une substitution, here-strings,
+        # redirections, $'...', accolades, options abrégées, gh -R accolé...
+        for command in (
+                        'git commit -m "$(cat <<\'EOF\'\nfix: l\'analyse lexicale\nEOF\n)" && git push origin main',
+                        'git commit -m "$(cat <<\'EOF\'\nfix: l\'analyse\nEOF\n)"; git push --force origin lot-00a-x',
+                        'git commit -m "$(cat <<\'EOF\'\nfix: refuse "git push\nEOF\n)" && git push origin main',
+                        'git commit -m "$(cat <<\'EOF\'\nfix: hook (suite\nEOF\n)" && git push origin main',
+                        'gh pr create --draft --title t --body "$(cat <<\'EOF\'\nCorrige l\'analyse\nEOF\n)" && gh pr merge 3 --squash',
+                        'x="$(git rev-parse HEAD # c\'est le commit\n)" && git push origin main',
+                        'cat <<< "a b" > /dev/null && git push origin main',
+                        'read -r a b <<< "$line"\ngit push origin main',
+                        'cat <<\\EOF > note.txt\ntexte\nEOF\ngit push origin main',
+                        'cat <<E"O"F\nx\nEOF\ngit push origin main',
+                        'git push origin lot-00a-x 2>&1 main',
+                        'git push origin lot-00a-x >&2 main',
+                        'git push origin lot-00a-x <&0 main',
+                        'echo note > "mon fichier.md" && git push origin main',
+                        'git status 2> "$(mktemp)" ; git push origin main',
+                        "git commit -m $'fix: l\\'analyse' && git push origin main",
+                        "git push origin $'main'",
+                        "git push $'--force' origin lot-00a-x",
+                        'git push origin $"main"',
+                        "git commit $'-n' -m x",
+                        "gh pr $'merge' 3",
+                        'git push origin "ma\\\nin"',
+                        'git push "--for\\\nce" origin lot-00a-x',
+                        'echo "${MSG:-"l\'analyse"}" && git push origin main',
+                        'echo `date +%s`# ; git push origin main',
+                        'git push origin {main,lot-00a-x}',
+                        'git push --{force,} origin lot-00a-x',
+                        'cat <<EOF\n$(git push origin main)\nEOF',
+                        'git commit -m "$(cat <<EOF\nfix: refuse `git push --force`\nEOF\n)"',
+                        'git push -4f origin lot-00a-x',
+                        'git push -6d origin tmp-b',
+                        'git push --del origin tmp-a',
+                        'git push --no-verif origin lot-00a-x',
+                        'git commit --allow-empty --no-veri -m b',
+                        'git merge --no-verif x',
+                        'git --attr-source HEAD push origin main',
+                        'git am --no-verify x.patch',
+                        'git am -n x.patch',
+                        'gh pr -Ro/r merge 3',
+                        'gh api graphql -f query=\'mutation { merge\'\'PullRequest(input: {pullRequestId: "x"}) { clientMutationId } }\'',
+                        "bash -e -u -x -c 'git push origin main'",
+                        "bash -c -- 'git push origin main'",
+                        'echo $(echo $(echo $(echo $(echo $(git push origin main)))))',
+                        'echo `echo \\`git push origin main\\``',
+                        'git subtree push --prefix=docs origin main',
+                        'gh api -X PATCH repos/o/r/git/refs/heads/main -f sha=0123 -F force=true',
+                        'gh api -X PUT repos/o/r/contents/README.md -f branch=main -f message=x',
+                        'git.exe push origin main',
+                        'gh.exe pr merge 3',
+                        'diff <(git push origin main) x',
+                        ):
+            with self.subTest(command):
+                self.assertEqual(2, self.bash(command))
+
+    def test_bash_guard_counter_verification_allows(self):
+        for command in (
+                        'echo fin >&2 # ne jamais faire git push origin main',
+                        'cat <<EOF > notes.md\n  EOF\ngit push origin main\nEOF',
+                        'git commit -m "$(cat <<\'EOF\'\nfix: l\'analyse\n\n- refuse git push --force\nEOF\n)"',
+                        'git commit -m "$(cat <<\'EOF\'\nfix: l\'analyse\nEOF\n)" && git push -u origin lot-00a-x',
+                        'git push -u origin lot-00a-x 2>&1 | tail -1',
+                        'echo $((1+2)) && git status',
+                        'gh pr create --draft --body-file /tmp/x.md',
+                        ):
+            with self.subTest(command):
+                self.assertEqual(0, self.bash(command))
+
+    def test_bash_guard_tracks_branch_changes(self):
+        self.init_git()
+        other = self.root.parent / "autre"
+        import subprocess as sp
+        from tests.helpers import GIT_ENV
+        sp.run(["git", "clone", "-q", "--branch", "main", str(self.root), str(other)], check=True, env=GIT_ENV, capture_output=True)
+        cases = (("git checkout -q main && git push origin HEAD", 2),
+                 ("git switch main && git push origin HEAD", 2),
+                 ("git checkout -b lot-00a-y && git push -u origin HEAD", 0),
+                 (f"{{ cd {other}; }} && git push origin HEAD", 2),
+                 (f"pushd {other} >/dev/null && git push origin HEAD", 2),
+                 (f"git --git-dir={other}/.git push origin HEAD", 2),
+                 (f"GIT_DIR={other}/.git git push origin HEAD", 2))
+        for command, expected in cases:
+            with self.subTest(command):
+                payload = {"tool_name": "Bash", "cwd": str(self.root), "tool_input": {"command": command}}
+                self.assertEqual(expected, self.hook("guard_bash.py", payload))
+
+    def test_bash_guard_reads_utf8_stdin(self):
+        # A13-64 : stdin lu en UTF-8 quel que soit l'encodage de la console.
+        env = dict(__import__("os").environ, PYTHONIOENCODING="cp1252")
+        payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": "git commit -m \"❌ refus\" && git push origin main"}},
+                             ensure_ascii=False).encode("utf-8")
+        result = subprocess.run([sys.executable, str(self.root / ".claude/hooks/guard_bash.py")],
+                                input=payload, capture_output=True, env=env)
+        self.assertEqual(2, result.returncode)
+
     def test_bash_guard_resolves_head(self):
         self.init_git()  # current branch: lot-00a-production-harness
         payload = {"tool_name": "Bash", "cwd": str(self.root), "tool_input": {"command": "git push -u origin HEAD"}}
