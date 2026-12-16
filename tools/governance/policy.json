@@ -1,0 +1,198 @@
+{
+  "schema_version": 1,
+  "owner": "Jean-François",
+  "required_files": [
+    "AGENTS.md",
+    "CLAUDE.md",
+    "README.md",
+    "CONTRIBUTING.md",
+    "CHANGELOG.md",
+    "SECURITY.md",
+    ".gitattributes",
+    ".gitignore",
+    ".github/CODEOWNERS",
+    ".github/workflows/governance.yml",
+    "tools/governance/check.py",
+    "tools/governance/policy.json",
+    "tools/governance/requirements-ci.txt",
+    "tools/governance/yaml_crosscheck.py",
+    ".github/pull_request_template.md",
+    ".claude/settings.json",
+    "docs/README.md",
+    "docs/governance/README.md",
+    "docs/governance/production-rules.md",
+    "docs/governance/lifecycle.md",
+    "docs/governance/registries.md",
+    "docs/governance/team.md",
+    "docs/governance/model-adaptations.md",
+    "docs/testing/governance-checks.md",
+    "docs/roadmap/README.md",
+    "docs/research/simulation-harness-framing.md",
+    "tools/governance/accepted.lock.json"
+  ],
+  "required_dirs": [
+    "docs/architecture",
+    "docs/governance",
+    "docs/gameplay",
+    "docs/research",
+    "docs/decisions",
+    "docs/mandates",
+    "docs/reports",
+    "docs/anomalies",
+    "docs/testing",
+    "docs/roadmap",
+    ".claude/agents",
+    ".claude/hooks",
+    ".github/workflows",
+    "tools/governance"
+  ],
+  "registries": {
+    "ADR": {"dir": "docs/decisions", "label": "Décision architecturale", "protected": true, "acceptance_requires_owner": true},
+    "MEC": {"dir": "docs/gameplay/mechanics", "label": "Mécanique de jeu", "protected": true, "acceptance_requires_owner": true},
+    "ANO": {"dir": "docs/anomalies", "label": "Anomalie", "protected": false},
+    "ARB": {"dir": "docs/governance/arbitrages", "label": "Arbitrage", "protected": true, "acceptance_requires_owner": true},
+    "RSK": {"dir": "docs/governance/risks", "label": "Risque", "protected": false},
+    "LOT": {"dir": "docs/mandates", "label": "Mandat", "protected": true, "acceptance_requires_owner": true},
+    "EXP": {"dir": "docs/research/experiments", "label": "Expérimentation", "protected": false}
+  },
+  "id_patterns": {
+    "ADR": "ADR-[0-9]{4}",
+    "MEC": "MEC-[0-9]{4}",
+    "ANO": "ANO-[0-9]{4}",
+    "ARB": "ARB-[0-9]{4}",
+    "RSK": "RSK-[0-9]{4}",
+    "LOT": "LOT-[0-9]{2}[A-Z]",
+    "EXP": "EXP-[0-9]{4}"
+  },
+  "statuses": {
+    "order": ["proposition", "etude", "acceptee", "implementee", "verifiee", "validee", "cloturee"],
+    "terminal": ["cloturee", "abandonnee", "remplacee"],
+    "side": ["reportee", "abandonnee", "remplacee"],
+    "decided": ["acceptee", "implementee", "verifiee", "validee", "cloturee"],
+    "requires_reason": ["reportee", "abandonnee"],
+    "per_registry": {
+      "ADR": ["proposition", "etude", "acceptee", "implementee", "verifiee", "validee", "cloturee", "reportee", "abandonnee", "remplacee"],
+      "MEC": ["proposition", "etude", "acceptee", "implementee", "verifiee", "validee", "cloturee", "reportee", "abandonnee", "remplacee"],
+      "ANO": ["proposition", "etude", "acceptee", "implementee", "verifiee", "validee", "cloturee", "reportee", "abandonnee"],
+      "ARB": ["proposition", "etude", "acceptee", "cloturee", "reportee", "abandonnee", "remplacee"],
+      "RSK": ["proposition", "etude", "acceptee", "implementee", "verifiee", "cloturee", "reportee", "abandonnee"],
+      "LOT": ["proposition", "acceptee", "implementee", "verifiee", "validee", "cloturee", "reportee", "abandonnee"],
+      "EXP": ["proposition", "etude", "acceptee", "implementee", "verifiee", "cloturee", "reportee", "abandonnee"]
+    }
+  },
+  "record_required_fields": ["id", "title", "status", "date", "owner_role", "refs"],
+  "registry_required_fields": {
+    "ANO": ["severity"],
+    "RSK": ["probability", "impact"],
+    "LOT": ["branch", "scope_allowed", "scope_forbidden"]
+  },
+  "severities": ["bloquant", "majeur", "mineur", "observation"],
+  "levels": ["faible", "moyen", "eleve"],
+  "reserved_ids": {
+    "LOT-00B": "Lot suivant annoncé par le mandat LOT-00A : citable avant d'exister ; son mandat se dépose comme tout enregistrement, accepté par le propriétaire seul."
+  },
+  "report_required_sections": [
+    "URL de la PR",
+    "Branche",
+    "SHA du dernier commit",
+    "Agents réellement mobilisés",
+    "Modèles et niveaux d'effort réellement utilisés",
+    "Répartition du travail",
+    "Inventaire des fichiers",
+    "Contrôles implémentés",
+    "Résultats réels des tests",
+    "Résultats réels de la CI",
+    "Rapport de relecture indépendante",
+    "Corrections apportées",
+    "Limites résiduelles",
+    "Arbitrages nécessaires",
+    "Recommandations"
+  ],
+  "agents": {
+    "dir": ".claude/agents",
+    "allowed_models": ["opus", "sonnet", "haiku"],
+    "allowed_efforts": ["low", "medium", "high", "xhigh", "max"],
+    "required_sections": [
+      "Mission",
+      "Périmètre",
+      "Permissions",
+      "Responsabilités",
+      "Interdictions",
+      "Interactions",
+      "Livrables",
+      "Critères de validation",
+      "Escalade"
+    ],
+    "write_tools": ["Edit", "Write", "MultiEdit", "NotebookEdit"],
+    "readonly_allowed_tools": ["Read", "Grep", "Glob", "Bash"],
+    "roster": [
+      {"id": "A01", "name": "a01-directeur-technique", "role": "Directeur technique", "model": "opus", "effort": "max"},
+      {"id": "A02", "name": "a02-game-designer", "role": "Game designer", "model": "opus", "effort": "high"},
+      {"id": "A03", "name": "a03-physique-automobile", "role": "Physique automobile", "model": "opus", "effort": "max"},
+      {"id": "A04", "name": "a04-intelligence-artificielle", "role": "Intelligence artificielle", "model": "opus", "effort": "max"},
+      {"id": "A05", "name": "a05-gameplay", "role": "Gameplay", "model": "sonnet", "effort": "high"},
+      {"id": "A06", "name": "a06-rendu-graphique", "role": "Rendu graphique", "model": "opus", "effort": "high"},
+      {"id": "A07", "name": "a07-conception-circuits", "role": "Conception des circuits", "model": "sonnet", "effort": "high"},
+      {"id": "A08", "name": "a08-economie-carriere", "role": "Économie et carrière", "model": "sonnet", "effort": "high"},
+      {"id": "A09", "name": "a09-interface-ergonomie", "role": "Interface et ergonomie", "model": "sonnet", "effort": "medium"},
+      {"id": "A10", "name": "a10-audio", "role": "Audio", "model": "sonnet", "effort": "medium"},
+      {"id": "A11", "name": "a11-qualite-tests", "role": "Qualité et tests", "model": "sonnet", "effort": "high"},
+      {"id": "A12", "name": "a12-documentation-ci", "role": "Documentation et CI", "model": "haiku", "effort": "medium"},
+      {"id": "A13", "name": "a13-relecture-independante", "role": "Relecture indépendante", "model": "opus", "effort": "max", "readonly": true},
+      {"id": "A14", "name": "a14-architecture-harnais", "role": "Architecture du harnais", "model": "opus", "effort": "max"},
+      {"id": "A15", "name": "a15-simulation-telemetrie", "role": "Simulation et télémétrie", "model": "opus", "effort": "high"},
+      {"id": "A16", "name": "a16-automatisation-regression", "role": "Automatisation et régression", "model": "sonnet", "effort": "high"}
+    ]
+  },
+  "instructions": {
+    "rules_file": "docs/governance/production-rules.md",
+    "rule_pattern": "R[0-9]{2}",
+    "must_reference_all_rules": ["AGENTS.md"],
+    "claude_md_must_import": "@AGENTS.md",
+    "roster_tables": ["AGENTS.md", "docs/governance/team.md"]
+  },
+  "scope": {
+    "branch_pattern": "^lot-([0-9]{2}[a-z])(-.*)?$",
+    "unscoped_branches": ["main"],
+    "governance_branch_pattern": "^gouvernance-[a-z0-9-]+$",
+    "bootstrap_lots": ["LOT-00A"],
+    "always_forbidden": [
+      "*.godot",
+      "*.gd",
+      "*.gdshader",
+      "*.gdextension",
+      "*.cs",
+      "*.csproj",
+      "*.sln",
+      "*.tscn",
+      "*.tres",
+      "*.import"
+    ]
+  },
+  "secrets": {
+    "forbidden_names": [".env", ".env.*", "*.pem", "*.key", "*.p12", "*.pfx", "id_rsa", "id_ed25519", "*.keystore", "credentials.json"],
+    "skip_dirs": [".git"],
+    "max_file_bytes": 2000000
+  },
+  "workflows": {
+    "dir": ".github/workflows",
+    "allowed_permissions": {"contents": "read"},
+    "forbidden_triggers": ["pull_request_target", "workflow_run"],
+    "require_pinned_actions": true,
+    "main_workflow": ".github/workflows/governance.yml",
+    "required_steps": [
+      "tools/governance/check.py --base",
+      "unittest discover -s tools/governance/tests",
+      "tools/governance/yaml_crosscheck.py",
+      "BEFORE: ${{ github.event.before }}",
+      "python tools/governance/check.py --base \"$GOV_BASE\" $GOV_AUDIT | tee",
+      "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+      "group: governance-${{ github.event_name }}-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || 'pr' }}"
+    ]
+  },
+  "harness_paths": ["tools/governance/*", ".github/*", ".claude/*", ".gitattributes"],
+  "markdown": {
+    "skip_dirs": [".git"]
+  },
+  "scan_exclude_dirs": ["docs/governance/templates"]
+}
