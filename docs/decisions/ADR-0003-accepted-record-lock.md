@@ -1,8 +1,10 @@
 ---
 id: ADR-0003
 title: "Verrou par empreintes des décisions acceptées"
-status: proposition
+status: acceptee
 date: 2026-12-15
+decided_by: Jean-François
+decision_date: 2026-12-15
 owner_role: A14
 refs: [LOT-00A, ARB-0002]
 depends_on: []

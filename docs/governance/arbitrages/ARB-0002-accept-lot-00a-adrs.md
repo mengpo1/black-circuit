@@ -1,8 +1,11 @@
 ---
 id: ARB-0002
 title: "Acceptation des ADR-0001 à ADR-0003 et délégation des ADR techniques"
-status: proposition
+status: acceptee
 date: 2026-12-15
+decided_by: Jean-François
+decision_date: 2026-12-15
+decision: "Option 1 : ADR-0001 à ADR-0003 acceptées ; acceptation des ADR réservée au propriétaire."
 owner_role: A01
 refs: [LOT-00A, ADR-0001, ADR-0002, ADR-0003]
 authorizes: []
@@ -28,4 +31,4 @@ Option 1 tant que le projet n'a pas de code de jeu : le volume d'ADR est faible
 et la règle R05 reste simple à vérifier.
 
 ## Décision du propriétaire
-En attente. Les ADR restent au statut `proposition` d'ici là.
+Option 1 retenue : ADR-0001, ADR-0002 et ADR-0003 sont acceptées ; l'acceptation des ADR reste réservée au propriétaire.

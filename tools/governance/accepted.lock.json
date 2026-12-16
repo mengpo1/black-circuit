@@ -1,5 +1,49 @@
 {
   "entries": {
+    "ADR-0001": {
+      "path": "docs/decisions/ADR-0001-registry-format.md",
+      "sha256": "5303bad95a837296e1d2a114b168c875320397597725483629a5492bfff31928"
+    },
+    "ADR-0002": {
+      "path": "docs/decisions/ADR-0002-governance-tooling.md",
+      "sha256": "f2cc7d3743ccfe2bd344d39603889c1219852b7f635d8a389ae98649ad6aa6ba"
+    },
+    "ADR-0003": {
+      "path": "docs/decisions/ADR-0003-accepted-record-lock.md",
+      "sha256": "24371ae3b9fa6f16bec2bb3b2ab60b6a57a50c67865f6429cfd0fdf2df1cfc38"
+    },
+    "ARB-0001": {
+      "path": "docs/governance/arbitrages/ARB-0001-lot-id-format.md",
+      "sha256": "6bf28c5c24a67e28b1b3a279518e01e36b2c23d3fa9d2c1af4a7dd0da5e98485"
+    },
+    "ARB-0002": {
+      "path": "docs/governance/arbitrages/ARB-0002-accept-lot-00a-adrs.md",
+      "sha256": "b9881d1e4e67afb96698ffc3b590fece6b71503a0c062d010428fea56ae6a8c8"
+    },
+    "ARB-0003": {
+      "path": "docs/governance/arbitrages/ARB-0003-main-branch-protection.md",
+      "sha256": "30c220070072697f6fb9aaae59fede30819377de274dbb6b5c411745d481f0f7"
+    },
+    "ARB-0004": {
+      "path": "docs/governance/arbitrages/ARB-0004-simulation-harness-framing.md",
+      "sha256": "63eb1c4a3cdc5de381e25abc32c9935d012229ea9b81fa43b9a097577898831b"
+    },
+    "ARB-0005": {
+      "path": "docs/governance/arbitrages/ARB-0005-lot-00a-header.md",
+      "sha256": "364353907f493f8cb0acd911b21ac5f2747c576176bcb64429d7ca05d98aae29"
+    },
+    "ARB-0006": {
+      "path": "docs/governance/arbitrages/ARB-0006-license.md",
+      "sha256": "2802b4984afe4e661d5c426bc1b126f19585cc1b9dc2bb2e077500e0834654fa"
+    },
+    "ARB-0007": {
+      "path": "docs/governance/arbitrages/ARB-0007-verifiable-acceptance.md",
+      "sha256": "2ad209b6a3a6fc4488ee33899348b894cd1f3ebbdc5ac7c5fb8dd85d3744b1f0"
+    },
+    "ARB-0008": {
+      "path": "docs/governance/arbitrages/ARB-0008-governance-flow.md",
+      "sha256": "219be127b46a3f0398d0d1360558299fb805f3206ce88ff12e2e79497b7327c4"
+    },
     "LOT-00A": {
       "path": "docs/mandates/LOT-00A-production-harness.md",
       "sha256": "283930adfbd87fb323027633898cce6c9a1cc61258386bae3a9f48e897a98ae7"

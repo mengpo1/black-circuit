@@ -1,8 +1,10 @@
 ---
 id: ADR-0001
 title: "Registres en Markdown, un fichier par enregistrement, cycle de vie commun"
-status: proposition
+status: acceptee
 date: 2026-12-15
+decided_by: Jean-François
+decision_date: 2026-12-15
 owner_role: A14
 refs: [LOT-00A, ARB-0002]
 ---
