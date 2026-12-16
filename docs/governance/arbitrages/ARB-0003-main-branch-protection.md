@@ -1,8 +1,11 @@
 ---
 id: ARB-0003
 title: "Protection de main, identité des agents et sécurité GitHub"
-status: proposition
+status: acceptee
 date: 2026-12-15
+decided_by: Jean-François
+decision_date: 2026-12-15
+decision: "Option 1 immédiatement, puis option 2 (identité d'agent distincte) quand le rythme des lots le justifie."
 owner_role: A01
 refs: [LOT-00A, ADR-0003, RSK-0001, RSK-0002, ANO-0009]
 authorizes: []
@@ -42,4 +45,4 @@ identités sont partagées, l'identité des agents a techniquement les droits
 d'administration (voir `docs/governance/main-protection.md`).
 
 ## Décision du propriétaire
-En attente.
+Option 1 immédiatement, puis option 2 quand le rythme des lots le justifie. Option 1 appliquée par le propriétaire le 2026-12-16 : ruleset `Protection-main` sur `refs/heads/main`, sans contournement, PR obligatoire à 0 approbation, check `governance` (GitHub Actions) obligatoire et à jour, suppression et force-push bloqués. La revue obligatoire attend l'option 2.

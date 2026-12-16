@@ -1,8 +1,11 @@
 ---
 id: ARB-0008
 title: "Flux de dépôt des mandats et des acceptations (branches de gouvernance)"
-status: proposition
+status: acceptee
 date: 2026-12-15
+decided_by: Jean-François
+decision_date: 2026-12-15
+decision: "Option 1 : branches de gouvernance gouvernance-<sujet>."
 owner_role: A14
 refs: [LOT-00A, ANO-0014, ARB-0003]
 authorizes: []
@@ -31,5 +34,4 @@ Option 1, cohérente avec la protection de `main` (ARB-0003) et avec la
 préparation des décisions par les agents à la demande du propriétaire.
 
 ## Décision du propriétaire
-En attente. Si l'option 1 est refusée, `governance_branch_pattern` sera retiré
-de `policy.json`.
+Option 1 retenue : mandats et acceptations passent par des branches `gouvernance-<sujet>`, relues et fusionnées par le propriétaire.
