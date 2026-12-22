@@ -909,8 +909,10 @@ class ScopeTests(RepoCase):
 
     # ---- LOT-00A-R1, R4 : exception d'amorçage -------------------------
     def test_bootstrap_applies_while_base_has_no_mandate(self):
+        # Base fictive sans aucun mandat, quels que soient ceux du dépôt réel.
         text = self.read(MANDATE)
-        self.remove(MANDATE)
+        for mandate in self.path("docs/mandates").glob("LOT-*.md"):
+            mandate.unlink()
         self.init_git()
         self.write(MANDATE, text)
         self.commit()
