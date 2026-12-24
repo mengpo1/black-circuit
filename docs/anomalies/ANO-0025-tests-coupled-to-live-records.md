@@ -1,11 +1,13 @@
 ---
 id: ANO-0025
 title: "Tests du harnais dépendants du statut réel des registres"
-status: proposition
+status: implementee
 date: 2026-12-16
 owner_role: A16
+decided_by: A01
+decision_date: 2026-12-24
 severity: majeur
-refs: [LOT-00A, ARB-0002, ARB-0005, ARB-0007, ARB-0008]
+refs: [LOT-00A, LOT-00X, ARB-0002, ARB-0005, ARB-0007, ARB-0008]
 ---
 
 # ANO-0025 — Tests du harnais dépendants du statut réel des registres
@@ -38,3 +40,19 @@ le statut des enregistrements réels. La correction touche
 `tools/governance/tests/`, hors du périmètre d'une branche de gouvernance
 (SCO007) : elle demande un mandat correctif, à fusionner avant
 l'inscription des décisions.
+
+## Correction
+Mandat LOT-00X, PR nº 5, correctif `99063eb`. Chacun des cinq tests crée ses
+fiches fictives dans sa copie temporaire, vérifie que l'état de départ est
+propre, puis ne change que la condition testée. Les assertions d'origine et les
+contrôles sont inchangés. Un sixième test, qui supposait LOT-00A seul mandat du
+dépôt, a été corrigé sous LOT-00A par la PR nº 4.
+
+## Vérification
+Suite complète de 246 tests : 5 échecs avant correction sur `main` et la
+PR nº 2 réunies, 0 après. Relecture A13 favorable. Détail dans le
+[rapport de livraison](../reports/LOT-00X-delivery-report.md) et la
+[relecture](../reports/LOT-00X-independent-review.md).
+
+D'autres tests dépendent encore de l'état réel du dépôt : voir la section 13 du
+rapport. Ils ne font pas partie de cette anomalie.

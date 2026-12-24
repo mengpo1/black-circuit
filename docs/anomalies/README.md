@@ -29,4 +29,4 @@ relecture indépendante bloquants ou majeurs y sont enregistrés. Modèle : [ANO
 | [ANO-0022](ANO-0022-guard-bash-heredoc-terminator.md) | Hook guard_bash.py : un terminateur « EOF) » masquait la suite de la commande | majeur | implementee |
 | [ANO-0023](ANO-0023-push-audit-blind.md) | CI : sur un push vers main, les contrôles différentiels comparaient le commit à lui-même | majeur | implementee |
 | [ANO-0024](ANO-0024-bootstrap-extinction.md) | Exception d'amorçage applicable alors qu'un autre mandat figure sur la base | mineur | implementee |
-| [ANO-0025](ANO-0025-tests-coupled-to-live-records.md) | Tests du harnais dépendants du statut réel des registres | majeur | proposition |
+| [ANO-0025](ANO-0025-tests-coupled-to-live-records.md) | Tests du harnais dépendants du statut réel des registres | majeur | implementee |
