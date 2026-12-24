@@ -986,6 +986,7 @@ class ScopeTests(RepoCase):
         self.assertNotIn("SCO003", self.codes(["scope"], base="main"))
 
     def test_bootstrap_is_extinguished_by_another_mandate_on_base(self):
+        self.use_fictive_registry()
         text = self.read(MANDATE)
         self.remove(MANDATE)
         self.write("docs/mandates/LOT-00B-x.md", text.replace("id: LOT-00A", "id: LOT-00B")
