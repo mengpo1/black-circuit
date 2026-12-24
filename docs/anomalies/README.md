@@ -30,3 +30,4 @@ relecture indépendante bloquants ou majeurs y sont enregistrés. Modèle : [ANO
 | [ANO-0023](ANO-0023-push-audit-blind.md) | CI : sur un push vers main, les contrôles différentiels comparaient le commit à lui-même | majeur | implementee |
 | [ANO-0024](ANO-0024-bootstrap-extinction.md) | Exception d'amorçage applicable alors qu'un autre mandat figure sur la base | mineur | implementee |
 | [ANO-0025](ANO-0025-tests-coupled-to-live-records.md) | Tests du harnais dépendants du statut réel des registres | majeur | implementee |
+| [ANO-0026](ANO-0026-tests-coupled-to-repository-state.md) | Tests du harnais encore dépendants de l'état réel du dépôt | majeur | acceptee |

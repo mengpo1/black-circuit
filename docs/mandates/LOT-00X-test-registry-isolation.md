@@ -1,7 +1,7 @@
 ---
 id: LOT-00X
 title: "Tests du harnais indépendants du statut réel des registres"
-status: acceptee
+status: implementee
 date: 2026-12-21
 owner_role: propriétaire
 decided_by: Jean-François
@@ -25,6 +25,8 @@ scope_forbidden:
   - docs/gameplay/*
   - docs/governance/*
   - docs/mandates/*
+report: docs/reports/LOT-00X-delivery-report.md
+review: docs/reports/LOT-00X-independent-review.md
 ---
 
 # LOT-00X — Tests du harnais indépendants du statut réel des registres
