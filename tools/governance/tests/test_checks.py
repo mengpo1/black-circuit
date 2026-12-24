@@ -225,7 +225,7 @@ class RegistryTests(RepoCase):
     def test_index_row_without_record(self):
         self.use_fictive_registry()
         index = "docs/decisions/README.md"
-        self.write(index, self.read(index) + "| [ADR-0007](ADR-0007-x.md) | Fantôme | proposition |\n")
+        self.write(index, self.read(index) + "\n| [ADR-0007](ADR-0007-x.md) | Fantôme | proposition |\n")
         found = [f for f in self.run_checks(["registries"]) if f.code == "REG008"]
         self.assertTrue(any("ADR-0007" in f.message for f in found), found)
 
@@ -393,7 +393,7 @@ class StatusTests(RepoCase):
     def test_deferring_with_arbitration_for_another_record(self):
         self.use_fictive_registry()
         self.write("docs/governance/arbitrages/ARB-0009-x.md",
-                   record("ARB-0009", "acceptee", ACCEPTED + "decision: \"oui\"\nauthorizes: [ADR-0001]\n"))
+                   record("ARB-0009", "acceptee", ACCEPTED + "decision: \"oui\"\nauthorizes: [ANO-9990]\n"))
         self.init_git()
         self.replace(MANDATE, "status: implementee", "status: reportee\nreason: test")
         self.commit()
@@ -635,7 +635,7 @@ class LockTests(RepoCase):
         self.assertCode("LCK003", ["lock"], base="main")
 
     def test_arbitration_for_another_record_does_not_authorize(self):
-        self._authorized_change_with(authorizes="[ADR-0001]")
+        self._authorized_change_with(authorizes="[ANO-9990]")
         self.assertCode("LCK003", ["lock"], base="main")
 
     def test_well_formed_authorization_in_lock_passes(self):
