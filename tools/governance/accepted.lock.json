@@ -51,6 +51,10 @@
     "LOT-00X": {
       "path": "docs/mandates/LOT-00X-test-registry-isolation.md",
       "sha256": "8e6f0ef2994b6d9755efcea066560a3051fb9c6d372130deea75c4ce00975b61"
+    },
+    "LOT-00Y": {
+      "path": "docs/mandates/LOT-00Y-test-isolation.md",
+      "sha256": "6a0a0ce731f61d1448c66bab0ca0c56309379de18821a06d2d69318fb7fb24cd"
     }
   },
   "version": 1
