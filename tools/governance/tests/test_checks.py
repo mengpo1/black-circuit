@@ -1,7 +1,8 @@
 """Positive and negative tests for every governance check.
 
 Each negative test applies one targeted mutation to a copy of the real
-repository and asserts the exact finding code; the positive tests assert the
+repository, or of a fictive registry when it needs records in a given state
+(ANO-0026), and asserts the exact finding code; the positive tests assert the
 unmodified repository is clean, so a check that flags everything or nothing
 fails one side or the other.
 """
@@ -858,6 +859,7 @@ class ReportTests(RepoCase):
         import re as _re
         text = self.read(self.REPORT)
         self.write(self.REPORT, _re.sub(r"(## 13\. Limites résiduelles\n)(.*?)(\n## )", r"\1\n### Détail\n\nTexte.\n\3", text, flags=_re.S))
+        self.assertIn("### Détail", self.read(self.REPORT))
         self.assertNotIn("RPT002", self.codes(["reports"]))
 
     def test_citation_in_heading_only_is_not_enough(self):
