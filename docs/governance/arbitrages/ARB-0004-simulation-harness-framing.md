@@ -1,8 +1,11 @@
 ---
 id: ARB-0004
 title: "Note de cadrage du harnais de simulation (H01 à H09)"
-status: proposition
+status: acceptee
 date: 2026-12-15
+decided_by: Jean-François
+decision_date: 2026-12-15
+decision: "Option 2 : note retenue avec priorités P0 = H01, H02, H03, H07 ; P1 = H09, H04, H05 ; P2 = H06, H08."
 owner_role: A01
 refs: [LOT-00A]
 authorizes: []
@@ -24,4 +27,4 @@ retenue comme base des mandats suivants ?
 Option 1 ou 2 après contre-expertise ; aucune implémentation n'est engagée.
 
 ## Décision du propriétaire
-En attente.
+Option 2 retenue : la note est la base des mandats suivants, avec les priorités P0 = H01, H02, H03, H07 ; P1 = H09, H04, H05 ; P2 = H06, H08. Aucune implémentation n'est engagée par cette décision.

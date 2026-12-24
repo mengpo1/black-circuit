@@ -1,8 +1,11 @@
 ---
 id: ARB-0006
 title: "Licence du dépôt public"
-status: proposition
+status: acceptee
 date: 2026-12-15
+decided_by: Jean-François
+decision_date: 2026-12-15
+decision: "Option 1 : aucune licence pour l'instant ; choix différé avant la première ressource ou contribution externe."
 owner_role: A01
 refs: [LOT-00A, RSK-0003]
 authorizes: []
@@ -26,4 +29,4 @@ Option 1 tant que l'identité du jeu n'est pas fixée ; à trancher avant la
 première ressource ou la première contribution externe. Choix du propriétaire.
 
 ## Décision du propriétaire
-En attente.
+Option 1 retenue : aucune licence pour l'instant. Le choix est différé ; il sera tranché avant la première ressource ou la première contribution externe.

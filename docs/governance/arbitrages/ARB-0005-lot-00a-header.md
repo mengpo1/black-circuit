@@ -1,8 +1,11 @@
 ---
 id: ARB-0005
 title: "Confirmation de l'en-tête du mandat LOT-00A (exception d'amorçage)"
-status: proposition
+status: acceptee
 date: 2026-12-15
+decided_by: Jean-François
+decision_date: 2026-12-15
+decision: "Option 1 : en-tête du mandat LOT-00A confirmé tel quel."
 owner_role: A01
 refs: [LOT-00A, ANO-0010]
 authorizes: []
@@ -33,4 +36,4 @@ Option 1. Pour les lots suivants, le mandat et son en-tête sont déposés et
 acceptés sur `main` **avant** la production (contrôle SCO003).
 
 ## Décision du propriétaire
-En attente.
+Option 1 retenue : l'en-tête du mandat LOT-00A est confirmé tel quel.

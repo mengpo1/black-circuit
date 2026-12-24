@@ -1,8 +1,11 @@
 ---
 id: ARB-0001
 title: "Format des identifiants de mandat : LOT-00A ou LOT-XXXX"
-status: proposition
+status: acceptee
 date: 2026-12-15
+decided_by: Jean-François
+decision_date: 2026-12-15
+decision: "Option 1 : format LOT-[0-9]{2}[A-Z], tel qu'appliqué par policy.json."
 owner_role: A01
 refs: [LOT-00A]
 authorizes: []
@@ -23,4 +26,4 @@ Option 1, appliquée provisoirement par le harnais (`policy.json`, `id_patterns`
 Elle n'impose aucun renommage.
 
 ## Décision du propriétaire
-En attente.
+Option 1 retenue : format `LOT-[0-9]{2}[A-Z]`, déjà appliqué par `policy.json`. Aucun renommage.

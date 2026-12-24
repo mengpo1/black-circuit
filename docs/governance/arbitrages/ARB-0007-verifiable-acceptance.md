@@ -1,8 +1,11 @@
 ---
 id: ARB-0007
 title: "Preuve vérifiable de l'acceptation par le propriétaire"
-status: proposition
+status: acceptee
 date: 2026-12-15
+decided_by: Jean-François
+decision_date: 2026-12-15
+decision: "Option 1 pendant les lots de mise en place, puis option 2 dès qu'une identité d'agent distincte existe."
 owner_role: A14
 refs: [LOT-00A, ANO-0002, RSK-0002]
 authorizes: []
@@ -29,4 +32,4 @@ Option 1 pendant les lots de mise en place, option 2 dès qu'une identité
 d'agent distincte existe.
 
 ## Décision du propriétaire
-En attente.
+Option 1 pendant les lots de mise en place (signalement DEC001, DEC002, confirmation à la fusion), puis option 2 dès qu'une identité d'agent distincte existe (ARB-0003).
