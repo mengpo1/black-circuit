@@ -44,6 +44,7 @@ class CliTests(RepoCase):
         self.assertIn("contrôles".encode("utf-8"), raw)
 
     def test_lock_adds_new_decisions(self):
+        self.use_fictive_registry()
         self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "acceptee", ACCEPTED))
         self.assertEqual(0, self.cli("lock").returncode)
         self.assertIn("ADR-0009", json.loads(self.read("tools/governance/accepted.lock.json"))["entries"])
@@ -56,11 +57,13 @@ class CliTests(RepoCase):
                          json.loads(self.read("tools/governance/accepted.lock.json"))["entries"]["LOT-00A"])
 
     def test_lock_refuses_unaccepted_authorization(self):
+        self.use_fictive_registry()
         self.write("docs/governance/arbitrages/ARB-0009-x.md", record("ARB-0009", "proposition", "authorizes: [LOT-00A]\n"))
         self.replace(MANDATE, "FIN DU MANDAT", "FIN")
         self.assertEqual(2, self.cli("lock", "--authorize", "ARB-0009").returncode)
 
     def test_lock_accepts_owner_authorization(self):
+        self.use_fictive_registry()
         self.write("docs/governance/arbitrages/ARB-0009-x.md",
                    record("ARB-0009", "acceptee", ACCEPTED + "decision: \"oui\"\nauthorizes: [LOT-00A]\n"))
         self.replace(MANDATE, "FIN DU MANDAT", "FIN")
@@ -434,12 +437,14 @@ class HookTests(RepoCase):
         self.assertEqual(2, self.edit(MANDATE, "FIN DU MANDAT", "FIN"))
 
     def test_record_guard_allows_lifecycle_change(self):
+        self.use_fictive_registry()
         self.assertEqual(0, self.edit(MANDATE, "status: implementee", "status: verifiee"))
 
     def test_record_guard_blocks_lock_file(self):
         self.assertEqual(2, self.edit("tools/governance/accepted.lock.json", "{", "{ "))
 
     def test_record_guard_protects_any_locked_record(self):
+        self.use_fictive_registry()
         self.replace(MANDATE, "status: implementee", "status: reportee\nreason: test")
         self.assertEqual(2, self.edit(MANDATE, "FIN DU MANDAT", "FIN"))
 

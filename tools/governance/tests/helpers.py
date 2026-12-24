@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -19,6 +21,55 @@ GIT_ENV = {
     "GIT_COMMITTER_NAME": "test", "GIT_COMMITTER_EMAIL": "test@example.invalid",
     "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
 }
+
+# ---- registre fictif (ANO-0026) ----------------------------------------
+# Contrôles propres sur ce registre. Les documents du dépôt citant toujours les
+# fiches retirées, `documents` et `references` ne le sont pas.
+FICTIVE_CHECKS = ["registries", "statuses", "traceability", "lock", "reports"]
+ANOMALY = "docs/anomalies/ANO-9990-x.md"
+_MANDATE = "docs/mandates/LOT-00A-production-harness.md"
+_REPORT = "docs/reports/LOT-00A-delivery-report.md"
+_REVIEW = "docs/reports/LOT-00A-independent-review.md"
+# Les tests modifient ces lignes : statut, date, périmètre, rapport, relecture, fin.
+_MANDATE_TEXT = f"""---
+id: LOT-00A
+title: "Mandat fictif"
+status: implementee
+date: 2026-12-15
+owner_role: propriétaire
+decided_by: Jean-François
+decision_date: 2026-12-15
+refs: []
+branch: lot-00a-production-harness
+scope_allowed:
+  - AGENTS.md
+  - docs/*
+  - tools/governance/*
+scope_forbidden:
+  - src/*
+  - tools/simulation/*
+report: {_REPORT}
+review: {_REVIEW}
+---
+
+# LOT-00A — Mandat fictif
+
+FIN DU MANDAT
+"""
+_ANOMALY_TEXT = """---
+id: ANO-9990
+title: "Anomalie fictive"
+status: implementee
+date: 2026-12-15
+owner_role: A14
+decided_by: A01
+decision_date: 2026-12-15
+severity: majeur
+refs: [LOT-00A]
+---
+
+# ANO-9990 — Anomalie fictive
+"""
 
 
 def repo_files() -> list[str]:
@@ -73,11 +124,40 @@ class RepoCase(unittest.TestCase):
         """Dépose une fiche fictive et sa ligne d'index ; retourne cette ligne."""
         meta, _ = frontmatter.parse(text)
         self.assertFalse(self.path(rel).exists(), f"{rel} existe déjà")
+        known = Context(self.root, load_policy(self.root)).record_map()
+        self.assertNotIn(meta["id"], known, f"{meta['id']} existe déjà")
         self.write(rel, text)
         folder, name = rel.rsplit("/", 1)
         row = f"| [{meta['id']}]({name}) | Test | {meta['status']} |"
         self.write(f"{folder}/README.md", self.read(f"{folder}/README.md") + f"\n{row}\n")
         return row
+
+    def use_fictive_registry(self) -> None:
+        """Remplace, dans la copie, les fiches réelles et leurs lignes d'index par
+        un registre fictif : LOT-00A livré, avec rapport et relecture, et une
+        anomalie. À appeler avant init_git ; vérifie que le départ est propre."""
+        policy = load_policy(self.root)
+        for reg in policy["registries"].values():
+            for fiche in self.path(reg["dir"]).glob("*.md"):
+                if fiche.name != "README.md":
+                    fiche.unlink()
+            index = f"{reg['dir']}/README.md"
+            self.write(index, re.sub(r"(?m)^\|\s*\[[A-Z]{3}-[0-9A-Z]+\].*\n?", "", self.read(index)))
+        self.add_record(_MANDATE, _MANDATE_TEXT)
+        self.add_record(ANOMALY, _ANOMALY_TEXT)
+        sections = "".join(f"## {n}. {title}\n\nTexte fictif de LOT-00A.\n\n"
+                           for n, title in enumerate(policy["report_required_sections"], 1))
+        self.write(_REPORT, f"# LOT-00A — Rapport fictif\n\n{sections}")
+        self.write(_REVIEW, "# Relecture fictive\n\n## Synthèse\n\nAucun constat.\n")
+        entries = checks.compute_lock(Context(self.root, policy))
+        self.write("tools/governance/accepted.lock.json", json.dumps({"version": 1, "entries": entries}))
+        self.assertClean(FICTIVE_CHECKS)
+
+    def edit_policy(self, change) -> None:
+        """Modifie la politique de la copie ; à appeler avant init_git."""
+        policy = load_policy(self.root)
+        change(policy)
+        self.write("tools/governance/policy.json", json.dumps(policy, ensure_ascii=False, indent=2))
 
     # ---- git helpers ---------------------------------------------------
     def git(self, *args: str) -> str:

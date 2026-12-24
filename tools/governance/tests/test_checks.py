@@ -1,7 +1,8 @@
 """Positive and negative tests for every governance check.
 
 Each negative test applies one targeted mutation to a copy of the real
-repository and asserts the exact finding code; the positive tests assert the
+repository, or of a fictive registry when it needs records in a given state
+(ANO-0026), and asserts the exact finding code; the positive tests assert the
 unmodified repository is clean, so a check that flags everything or nothing
 fails one side or the other.
 """
@@ -9,7 +10,8 @@ fails one side or the other.
 import json
 import unittest
 
-from tests.helpers import RepoCase
+from bcgov.core import Context, load_policy
+from tests.helpers import ANOMALY, FICTIVE_CHECKS, RepoCase
 
 OWNER = "Jean-François"
 MANDATE = "docs/mandates/LOT-00A-production-harness.md"
@@ -33,7 +35,18 @@ class RealRepositoryTests(RepoCase):
 
     def test_repository_is_clean_against_itself_as_base(self):
         self.init_git()
-        self.assertClean(base="main")
+        # Branche valide quel que soit le statut des lots réels.
+        self.assertClean(base="main", branch="main")
+
+
+class FictiveRegistryTests(RepoCase):
+    def test_fictive_registry_is_clean(self):
+        self.use_fictive_registry()
+        records = Context(self.root, load_policy(self.root)).record_map()
+        self.assertEqual(["ANO-9990", "LOT-00A"], sorted(records))
+        self.assertClean(FICTIVE_CHECKS)
+        self.init_git()
+        self.assertClean(FICTIVE_CHECKS + ["scope"], base="main")
 
 
 class DocumentTests(RepoCase):
@@ -168,11 +181,13 @@ class RegistryTests(RepoCase):
         self.assertCode("REG005", ["registries"])
 
     def test_reserved_identifier_can_be_deposited_on_a_governance_branch(self):
-        # ANO-0017: LOT-00B is reserved for references, not forbidden as a record.
+        # ANO-0017: a reserved identifier is citable, not forbidden as a record.
+        # Réservé fictif : un réservé réel finit par avoir sa fiche.
+        self.edit_policy(lambda p: p["reserved_ids"].update({"LOT-99Y": "fictif"}))
         self.init_git("gouvernance-lot-00b")
-        self.write("docs/mandates/LOT-00B-x.md", record("LOT-00B", "proposition",
-                   "branch: lot-00b-x\nscope_allowed:\n  - docs/*\nscope_forbidden: []\n"))
-        self.replace("docs/mandates/README.md", "| [LOT-00A]", "| [LOT-00B](LOT-00B-x.md) | x | proposition |\n| [LOT-00A]")
+        self.write("docs/mandates/LOT-99Y-x.md", record("LOT-99Y", "proposition",
+                   "branch: lot-99y-x\nscope_allowed:\n  - docs/*\nscope_forbidden: []\n"))
+        self.replace("docs/mandates/README.md", "| [LOT-00A]", "| [LOT-99Y](LOT-99Y-x.md) | x | proposition |\n| [LOT-00A]")
         self.commit()
         self.assertClean(base="main", branch="gouvernance-lot-00b")
 
@@ -208,11 +223,14 @@ class RegistryTests(RepoCase):
         self.assertCode("REG008", ["registries"])
 
     def test_index_row_without_record(self):
-        self.replace("docs/decisions/README.md", "| [ADR-0003]", "| [ADR-0007](ADR-0007-x.md) | Fantôme | proposition |\n| [ADR-0003]")
+        self.use_fictive_registry()
+        index = "docs/decisions/README.md"
+        self.write(index, self.read(index) + "\n| [ADR-0007](ADR-0007-x.md) | Fantôme | proposition |\n")
         found = [f for f in self.run_checks(["registries"]) if f.code == "REG008"]
         self.assertTrue(any("ADR-0007" in f.message for f in found), found)
 
     def test_record_missing_from_index(self):
+        self.use_fictive_registry()
         self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "proposition"))
         self.assertCode("REG008", ["registries"])
 
@@ -223,11 +241,15 @@ class RegistryTests(RepoCase):
 
 class ReferenceTests(RepoCase):
     def test_unknown_identifier_in_text(self):
-        self.replace("docs/roadmap/README.md", "Cette page", "Voir ADR-0099. Cette page")
+        self.assertClean(["references"])
+        self.write("docs/roadmap/note.md", "# Note\n\nVoir ADR-0099.\n")
         self.assertCode("REF001", ["references"])
 
     def test_reserved_identifier_in_text_is_allowed(self):
         self.assertIn("LOT-00B", self.read(MANDATE))
+        # Réservé fictif sans fiche : il garde le test probant après le dépôt de LOT-00B.
+        self.edit_policy(lambda p: p["reserved_ids"].update({"LOT-99Y": "fictif"}))
+        self.write("docs/architecture/note.md", "# Note\n\nVoir LOT-99Y.\n")
         self.assertClean(["references"])
 
     def test_unknown_identifier_in_refs(self):
@@ -243,6 +265,8 @@ class ReferenceTests(RepoCase):
         self.assertCode("REF002", ["references"])
 
     def test_missing_report_file(self):
+        self.use_fictive_registry()
+        self.assertNotIn("REF003", self.codes(["references"]))
         self.replace(MANDATE, "report: docs/reports/LOT-00A-delivery-report.md", "report: docs/reports/absent.md")
         self.assertCode("REF003", ["references"])
 
@@ -302,6 +326,7 @@ class StatusTests(RepoCase):
         self.assertClean(["statuses", "traceability", "references"])
 
     def test_status_regression_against_base(self):
+        self.use_fictive_registry()
         self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "etude"))
         self.init_git()
         self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "proposition"))
@@ -309,6 +334,7 @@ class StatusTests(RepoCase):
         self.assertCode("STA008", ["statuses"], base="main")
 
     def test_terminal_status_change_against_base(self):
+        self.use_fictive_registry()
         self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "abandonnee", "reason: test\n"))
         self.init_git()
         self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "etude"))
@@ -316,12 +342,14 @@ class StatusTests(RepoCase):
         self.assertCode("STA008", ["statuses"], base="main")
 
     def test_deleted_decided_record_against_base(self):
+        self.use_fictive_registry()
         self.init_git()
         self.remove(MANDATE)
         self.commit()
         self.assertCode("STA008", ["statuses"], base="main")
 
     def test_deferred_record_must_resume_as_proposal(self):
+        self.use_fictive_registry()
         self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "reportee", "reason: test\n"))
         self.init_git()
         self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "acceptee", ACCEPTED))
@@ -329,6 +357,7 @@ class StatusTests(RepoCase):
         self.assertCode("STA008", ["statuses"], base="main")
 
     def test_deleted_terminal_record_against_base(self):
+        self.use_fictive_registry()
         self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "abandonnee", "reason: test\n"))
         self.init_git()
         self.remove("docs/decisions/ADR-0009-x.md")
@@ -336,12 +365,14 @@ class StatusTests(RepoCase):
         self.assertCode("STA008", ["statuses"], base="main")
 
     def test_deferring_a_decision_requires_owner_arbitration(self):
+        self.use_fictive_registry()
         self.init_git()
         self.replace(MANDATE, "status: implementee", "status: reportee\nreason: test")
         self.commit()
         self.assertCode("STA011", ["statuses"], base="main")
 
     def test_deferring_a_decision_with_owner_arbitration(self):
+        self.use_fictive_registry()
         self.write("docs/governance/arbitrages/ARB-0009-x.md",
                    record("ARB-0009", "acceptee", ACCEPTED + "decision: \"oui\"\nauthorizes: [LOT-00A]\n"))
         self.init_git()
@@ -350,6 +381,7 @@ class StatusTests(RepoCase):
         self.assertNotIn("STA011", self.codes(["statuses"], base="main"))
 
     def test_new_decision_is_flagged_for_owner(self):
+        self.use_fictive_registry()
         self.init_git()
         self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "acceptee", ACCEPTED))
         self.write("docs/governance/arbitrages/ARB-0009-x.md",
@@ -360,14 +392,16 @@ class StatusTests(RepoCase):
         self.assertIn(("DEC002", "docs/governance/arbitrages/ARB-0009-x.md"), found)
 
     def test_deferring_with_arbitration_for_another_record(self):
+        self.use_fictive_registry()
         self.write("docs/governance/arbitrages/ARB-0009-x.md",
-                   record("ARB-0009", "acceptee", ACCEPTED + "decision: \"oui\"\nauthorizes: [ADR-0001]\n"))
+                   record("ARB-0009", "acceptee", ACCEPTED + "decision: \"oui\"\nauthorizes: [ANO-9990]\n"))
         self.init_git()
         self.replace(MANDATE, "status: implementee", "status: reportee\nreason: test")
         self.commit()
         self.assertCode("STA011", ["statuses"], base="main")
 
     def test_deferring_with_arbitration_added_in_same_change(self):
+        self.use_fictive_registry()
         self.init_git()
         self.write("docs/governance/arbitrages/ARB-0009-x.md",
                    record("ARB-0009", "acceptee", ACCEPTED + "decision: \"oui\"\nauthorizes: [LOT-00A]\n"))
@@ -383,6 +417,7 @@ class StatusTests(RepoCase):
         self.assertNotIn("STA011", self.codes(["statuses"], base="main"))
 
     def test_status_change_of_existing_decision_is_flagged(self):
+        self.use_fictive_registry()
         self.init_git()
         self.replace(MANDATE, "status: implementee", "status: verifiee\nverification: \"run\"")
         self.commit()
@@ -390,8 +425,9 @@ class StatusTests(RepoCase):
         self.assertIn(("DEC001", MANDATE), found)
 
     def test_owner_only_act_outside_protected_registry_is_flagged(self):
+        self.use_fictive_registry()
         self.init_git()
-        self.replace("docs/anomalies/ANO-0012-ci-reproducibility-output.md", "status: implementee",
+        self.replace(ANOMALY, "status: implementee",
                      f"status: validee\nverification: \"run\"\nvalidated_by: {OWNER}\nvalidation_date: 2026-12-16")
         self.commit()
         found = {f.code for f in self.run_checks(["statuses"], base="main")}
@@ -401,6 +437,7 @@ class StatusTests(RepoCase):
         for status, extra in (("reportee", "reason: t\n"), ("abandonnee", "reason: t\n")):
             with self.subTest(status):
                 self.setUp()
+                self.use_fictive_registry()
                 self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "proposition"))
                 self.init_git()
                 self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", status, extra))
@@ -409,12 +446,14 @@ class StatusTests(RepoCase):
                 self.assertIn(("DEC001", "docs/decisions/ADR-0009-x.md"), found)
 
     def test_decider_switched_to_owner_is_flagged(self):
+        self.use_fictive_registry()
         self.init_git("gouvernance-x")
-        self.replace("docs/anomalies/ANO-0012-ci-reproducibility-output.md", "decided_by: A01", f"decided_by: {OWNER}")
+        self.replace(ANOMALY, "decided_by: A01", f"decided_by: {OWNER}")
         self.commit()
         self.assertIn("DEC001", {f.code for f in self.run_checks(["statuses"], base="main")})
 
     def test_authorizes_change_is_flagged(self):
+        self.use_fictive_registry()
         self.write("docs/governance/arbitrages/ARB-0009-x.md", record("ARB-0009", "proposition", "authorizes: []\n"))
         self.init_git()
         self.write("docs/governance/arbitrages/ARB-0009-x.md", record("ARB-0009", "proposition", "authorizes: [LOT-00A]\n"))
@@ -423,6 +462,7 @@ class StatusTests(RepoCase):
         self.assertIn("DEC002", found)
 
     def test_new_record_created_beyond_acceptance_is_flagged(self):
+        self.use_fictive_registry()
         self.init_git()
         self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "implementee", ACCEPTED))
         self.commit()
@@ -430,6 +470,7 @@ class StatusTests(RepoCase):
         self.assertIn(("DEC001", "docs/decisions/ADR-0009-x.md"), found)
 
     def test_forward_transition_is_clean(self):
+        self.use_fictive_registry()
         self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "proposition"))
         self.init_git()
         self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "etude"))
@@ -457,6 +498,10 @@ class TraceabilityTests(RepoCase):
 
 class LockTests(RepoCase):
     ARB = "docs/governance/arbitrages/ARB-0009-x.md"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.use_fictive_registry()
 
     def lock(self, *authorize: str) -> int:
         import contextlib
@@ -591,7 +636,7 @@ class LockTests(RepoCase):
         self.assertCode("LCK003", ["lock"], base="main")
 
     def test_arbitration_for_another_record_does_not_authorize(self):
-        self._authorized_change_with(authorizes="[ADR-0001]")
+        self._authorized_change_with(authorizes="[ANO-9990]")
         self.assertCode("LCK003", ["lock"], base="main")
 
     def test_well_formed_authorization_in_lock_passes(self):
@@ -683,7 +728,8 @@ class PostMergeAuditTests(RepoCase):
         self.assertIn(("HAR001", "tools/governance/policy.json"), found)
 
     def test_forbidden_game_file_is_detected(self):
-        before = self.push_on_main(lambda: self.write("game/A.cs", "class A {}\n"))
+        self.edit_policy(lambda p: p["scope"]["always_forbidden"].append("*.fictif"))
+        before = self.push_on_main(lambda: self.write("game/A.fictif", "x\n"))
         self.assertIn("SCO002", self.audit_codes(before, ["scope"]))
 
     def test_regular_merge_is_clean(self):
@@ -718,12 +764,13 @@ class PostMergeAuditTests(RepoCase):
         self.assertIn("BAS002", self.audit_codes(before, ["lock"]))
 
     def test_weakened_policy_does_not_hide_forbidden_file(self):
-        # A13-87 : le push retire *.cs de la politique et ajoute un fichier .cs.
+        # A13-87 : le push retire un motif de la politique et ajoute un fichier visé.
+        self.edit_policy(lambda p: p["scope"]["always_forbidden"].append("*.fictif"))
         def change():
             pol = json.loads(self.read("tools/governance/policy.json"))
-            pol["scope"]["always_forbidden"] = [p for p in pol["scope"]["always_forbidden"] if p != "*.cs"]
+            pol["scope"]["always_forbidden"] = [p for p in pol["scope"]["always_forbidden"] if p != "*.fictif"]
             self.write("tools/governance/policy.json", json.dumps(pol, ensure_ascii=False, indent=2))
-            self.write("game/A.cs", "class A {}\n")
+            self.write("game/A.fictif", "x\n")
         before = self.push_on_main(change)
         self.assertIn("SCO002", self.audit_codes(before, ["scope"]))
 
@@ -791,6 +838,10 @@ class WorkflowBaseStepTests(RepoCase):
 class ReportTests(RepoCase):
     REPORT = "docs/reports/LOT-00A-delivery-report.md"
 
+    def setUp(self) -> None:
+        super().setUp()
+        self.use_fictive_registry()
+
     def test_missing_section(self):
         self.replace(self.REPORT, "Limites résiduelles", "Divers")
         self.assertCode("RPT002", ["reports"])
@@ -809,6 +860,7 @@ class ReportTests(RepoCase):
         import re as _re
         text = self.read(self.REPORT)
         self.write(self.REPORT, _re.sub(r"(## 13\. Limites résiduelles\n)(.*?)(\n## )", r"\1\n### Détail\n\nTexte.\n\3", text, flags=_re.S))
+        self.assertIn("### Détail", self.read(self.REPORT))
         self.assertNotIn("RPT002", self.codes(["reports"]))
 
     def test_citation_in_heading_only_is_not_enough(self):
@@ -836,6 +888,7 @@ class ScopeTests(RepoCase):
         self.assertEqual(["SCO000"], [f.code for f in found])
 
     def test_change_inside_scope_is_clean(self):
+        self.use_fictive_registry()
         self.init_git()
         self.write("docs/architecture/note.md", "# Note\n")
         self.commit()
@@ -865,6 +918,7 @@ class ScopeTests(RepoCase):
         self.assertCode("SCO002", ["scope"], base="main")
 
     def test_inactive_lot(self):
+        self.use_fictive_registry()
         self.init_git()
         self.replace(MANDATE, "status: implementee", "status: cloturee")
         self.commit()
@@ -890,6 +944,7 @@ class ScopeTests(RepoCase):
         self.assertCode("SCO002", ["scope"], base="main", branch="divers")
 
     def test_self_declared_mandate_is_refused(self):
+        self.use_fictive_registry()
         self.init_git("lot-01a-moteur")
         self.write("docs/mandates/LOT-01A-moteur.md", self.read(MANDATE)
                    .replace("id: LOT-00A", "id: LOT-01A")
@@ -906,6 +961,7 @@ class ScopeTests(RepoCase):
         self.assertCode("SCO001", ["scope"], base="main")
 
     def test_mandate_proposed_on_base_cannot_be_accepted_in_production_pr(self):
+        self.use_fictive_registry()
         self.replace(MANDATE, "status: implementee", "status: proposition")
         self.init_git()
         self.replace(MANDATE, "status: proposition", "status: acceptee")
@@ -921,6 +977,7 @@ class ScopeTests(RepoCase):
     # ---- LOT-00A-R1, R4 : exception d'amorçage -------------------------
     def test_bootstrap_applies_while_base_has_no_mandate(self):
         # Base fictive sans aucun mandat, quels que soient ceux du dépôt réel.
+        self.use_fictive_registry()
         text = self.read(MANDATE)
         for mandate in self.path("docs/mandates").glob("LOT-*.md"):
             mandate.unlink()
@@ -930,6 +987,7 @@ class ScopeTests(RepoCase):
         self.assertNotIn("SCO003", self.codes(["scope"], base="main"))
 
     def test_bootstrap_is_extinguished_by_another_mandate_on_base(self):
+        self.use_fictive_registry()
         text = self.read(MANDATE)
         self.remove(MANDATE)
         self.write("docs/mandates/LOT-00B-x.md", text.replace("id: LOT-00A", "id: LOT-00B")
@@ -949,6 +1007,7 @@ class ScopeTests(RepoCase):
         self.assertCode("SCO001", ["scope"], base="main")
 
     def test_closed_lot_cannot_be_reused(self):
+        self.use_fictive_registry()
         self.replace(MANDATE, "status: implementee", "status: cloturee\nclosed_date: 2026-12-16")
         self.init_git()
         self.write("docs/architecture/note.md", "# n\n")
@@ -995,6 +1054,7 @@ class ScopeTests(RepoCase):
         self.assertCode("SCO007", ["scope"], base="main", branch="gouvernance-x")
 
     def test_non_ascii_path_is_seen(self):
+        self.edit_policy(lambda p: p["scope"]["always_forbidden"].append("jeu/*"))
         self.init_git()
         self.write("jeu/véhicule.gd", "extends Node\n")
         self.write("docs/research/réglages.md", "# r\n")
