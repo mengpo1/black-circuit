@@ -201,8 +201,10 @@ class RegistryTests(RepoCase):
         self.assertCode("REG001", ["registries"])
 
     def test_index_status_out_of_date(self):
-        self.replace("docs/decisions/README.md", "| Registres en Markdown, un fichier par enregistrement | proposition |",
-                     "| Registres en Markdown, un fichier par enregistrement | acceptee |")
+        row = self.add_record("docs/decisions/ADR-9999-x.md", record("ADR-9999", "proposition"))
+        self.assertClean(["registries"])
+        # Seul le statut recopié dans l'index diverge de la fiche.
+        self.replace("docs/decisions/README.md", row, row.replace("| proposition |", "| acceptee |"))
         self.assertCode("REG008", ["registries"])
 
     def test_index_row_without_record(self):
@@ -275,7 +277,12 @@ class StatusTests(RepoCase):
         self.assertCode("STA006", ["statuses"])
 
     def test_decision_cannot_depend_on_proposal(self):
-        self.write("docs/decisions/ADR-0009-x.md", record("ADR-0009", "acceptee", ACCEPTED + "depends_on: [ADR-0001]\n"))
+        path = "docs/decisions/ADR-9999-x.md"
+        self.add_record("docs/decisions/ADR-9998-x.md", record("ADR-9998", "proposition"))
+        self.add_record(path, record("ADR-9999", "proposition", "depends_on: [ADR-9998]\n"))
+        self.assertClean(["statuses", "registries", "lock"])
+        # La fiche dépendante devient une décision, sa dépendance reste proposée.
+        self.replace(path, "status: proposition\n", "status: acceptee\n" + ACCEPTED)
         self.assertCode("STA007", ["statuses"])
 
     def test_superseded_without_successor(self):
@@ -616,9 +623,13 @@ class LockTests(RepoCase):
         self.assertCode("LCK003", ["lock"], base="main")
 
     def test_locking_a_proposal_is_refused(self):
+        # Proposition fictive présente dans la base : seul le verrou change ensuite.
+        path = "docs/governance/arbitrages/ARB-9999-x.md"
+        self.add_record(path, record("ARB-9999", "proposition"))
         self.init_git()
+        self.assertClean(["lock"], base="main")
         data = json.loads(self.read(LOCK))
-        data["entries"]["ARB-0007"] = {"path": "docs/governance/arbitrages/ARB-0007-verifiable-acceptance.md", "sha256": "0" * 64}
+        data["entries"]["ARB-9999"] = {"path": path, "sha256": "0" * 64}
         self.write(LOCK, json.dumps(data))
         self.commit()
         self.assertCode("LCK007", ["lock"], base="main")
@@ -955,11 +966,13 @@ class ScopeTests(RepoCase):
     def test_governance_branch_accept_and_lock_is_clean(self):
         import contextlib, io
         from bcgov import cli
+        path = "docs/governance/arbitrages/ARB-9999-x.md"
+        row = self.add_record(path, record("ARB-9999", "proposition"))
         self.init_git("gouvernance-arb")
-        self.replace("docs/governance/arbitrages/ARB-0005-lot-00a-header.md", "status: proposition",
+        self.assertClean(base="main", branch="gouvernance-arb")
+        self.replace(path, "status: proposition",
                      f"status: acceptee\ndecided_by: {OWNER}\ndecision_date: 2026-12-16\ndecision: \"confirmé\"")
-        self.replace("docs/governance/arbitrages/README.md", "| Confirmation de l'en-tête du mandat LOT-00A | proposition |",
-                     "| Confirmation de l'en-tête du mandat LOT-00A | acceptee |")
+        self.replace("docs/governance/arbitrages/README.md", row, row.replace("| proposition |", "| acceptee |"))
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(0, cli.main(["--root", str(self.root), "lock"]))
         self.commit()

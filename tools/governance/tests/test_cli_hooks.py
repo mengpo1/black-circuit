@@ -444,7 +444,11 @@ class HookTests(RepoCase):
         self.assertEqual(2, self.edit(MANDATE, "FIN DU MANDAT", "FIN"))
 
     def test_record_guard_allows_proposals(self):
-        self.assertEqual(0, self.edit("docs/decisions/ADR-0001-registry-format.md", "Option 2.", "Option 2 !"))
+        path = "docs/decisions/ADR-9999-x.md"
+        self.add_record(path, record("ADR-9999", "proposition", body="Option 2."))
+        # Le hook laisse passer en cas d'erreur interne : la fiche doit être valide.
+        self.assertClean(["registries", "lock"])
+        self.assertEqual(0, self.edit(path, "Option 2.", "Option 2 !"))
 
     def test_record_guard_blocks_full_rewrite(self):
         self.assertEqual(2, self.hook("guard_protected_records.py", {

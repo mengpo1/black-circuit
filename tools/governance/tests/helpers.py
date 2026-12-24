@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from bcgov import checks
+from bcgov import checks, frontmatter
 from bcgov.core import ERROR, Context, load_policy
 
 REPO = Path(__file__).resolve().parents[3]
@@ -68,6 +68,16 @@ class RepoCase(unittest.TestCase):
     def remove(self, rel: str) -> None:
         p = self.path(rel)
         shutil.rmtree(p) if p.is_dir() else p.unlink()
+
+    def add_record(self, rel: str, text: str) -> str:
+        """Dépose une fiche fictive et sa ligne d'index ; retourne cette ligne."""
+        meta, _ = frontmatter.parse(text)
+        self.assertFalse(self.path(rel).exists(), f"{rel} existe déjà")
+        self.write(rel, text)
+        folder, name = rel.rsplit("/", 1)
+        row = f"| [{meta['id']}]({name}) | Test | {meta['status']} |"
+        self.write(f"{folder}/README.md", self.read(f"{folder}/README.md") + f"\n{row}\n")
+        return row
 
     # ---- git helpers ---------------------------------------------------
     def git(self, *args: str) -> str:
