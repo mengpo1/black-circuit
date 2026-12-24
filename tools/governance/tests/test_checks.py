@@ -342,6 +342,7 @@ class StatusTests(RepoCase):
         self.assertCode("STA008", ["statuses"], base="main")
 
     def test_deleted_decided_record_against_base(self):
+        self.use_fictive_registry()
         self.init_git()
         self.remove(MANDATE)
         self.commit()
